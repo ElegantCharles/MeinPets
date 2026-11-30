@@ -143,6 +143,100 @@ export const IconClock = (p: IconProps) => (
   </Base>
 );
 
+export const IconBook = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5zM12 6.5V19.5" />
+  </Base>
+);
+
+export const IconBell = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15L6 16.5zM10 20.5a2 2 0 0 0 4 0" />
+  </Base>
+);
+
+export const IconHelp = (p: IconProps) => (
+  <Base {...p}>
+    <Circle cx="12" cy="12" r="8.5" />
+    <Path d="M9.6 9.5a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.1-2.4 3.5M12 17v.1" />
+  </Base>
+);
+
+export const IconMail = (p: IconProps) => (
+  <Base {...p}>
+    <Rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
+    <Path d="M4.5 7.5l7.5 6 7.5-6" />
+  </Base>
+);
+
+export const IconInfo = (p: IconProps) => (
+  <Base {...p}>
+    <Circle cx="12" cy="12" r="8.5" />
+    <Path d="M12 11v5.5M12 7.8v.1" />
+  </Base>
+);
+
+export const IconChat = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H10l-4.5 3.5V17.5H5A1.5 1.5 0 0 1 3.5 16V7A1.5 1.5 0 0 1 5 5.5z" />
+  </Base>
+);
+
+export const IconSlides = (p: IconProps) => (
+  <Base {...p}>
+    <Rect x="4" y="4.5" width="16" height="15" rx="2.5" />
+    <Path d="M10 9.5l4.5 2.5-4.5 2.5v-5z" />
+  </Base>
+);
+
+export const IconBookmark = ({ size = 22, color = colors.ink, filled }: IconProps & { filled?: boolean }) => (
+  <Svg width={size} height={size} viewBox="0 0 24 24" fill={filled ? color : 'none'} stroke={color} strokeWidth={2} strokeLinejoin="round">
+    <Path d="M6.5 4h11v16.5L12 16.5l-5.5 4V4z" />
+  </Svg>
+);
+
+export const IconLock = (p: IconProps) => (
+  <Base {...p}>
+    <Rect x="5" y="10.5" width="14" height="10" rx="2.5" />
+    <Path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3M12 14.5v2.5" />
+  </Base>
+);
+
+export const IconTrash = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5.5M14 11v5.5" />
+  </Base>
+);
+
+export const IconDoc = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20V3.5z" />
+    <Path d="M14 3.5V8h4M9.5 12.5h5M9.5 16h5" />
+  </Base>
+);
+
+export const IconShield = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M12 3.5l7 2.5v5.5c0 4.5-3 7.6-7 9-4-1.4-7-4.5-7-9V6l7-2.5z" />
+    <Path d="M9 12l2.2 2.2L15.5 10" />
+  </Base>
+);
+
+export const IconFlask = (p: IconProps) => (
+  <Base {...p}>
+    <Path d="M9.5 3.5h5M10.5 3.5v5.5L5.2 18.2A1.6 1.6 0 0 0 6.6 20.5h10.8a1.6 1.6 0 0 0 1.4-2.3L13.5 9V3.5" />
+    <Path d="M7.6 14.5h8.8" />
+  </Base>
+);
+
+export const IconScissors = (p: IconProps) => (
+  <Base {...p}>
+    <Circle cx="6.5" cy="17.5" r="2.8" />
+    <Circle cx="17.5" cy="17.5" r="2.8" />
+    <Path d="M8.6 15.6L18 4M15.4 15.6L6 4" />
+  </Base>
+);
+
 export const IconBag = (p: IconProps) => (
   <Base {...p}>
     <Path d="M5 8h14l-1 12H6L5 8z" />

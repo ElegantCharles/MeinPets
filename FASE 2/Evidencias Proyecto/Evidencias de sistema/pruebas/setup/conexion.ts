@@ -32,6 +32,7 @@ export const entornoDePrueba: Record<string, string> = {
   POSTGRES_DB: NOMBRE_BD,
   JWT_SECRET: 'secreto-solo-para-pruebas',
   CORS_ORIGIN: '',
+  RATE_LIMIT_PER_MINUTE: '100000',
   EXPO_PUBLIC_API_URL: 'http://api.prueba/api',
 };
 

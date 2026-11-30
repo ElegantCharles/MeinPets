@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   ActivityIndicator,
+  Image,
   Pressable,
   StyleProp,
   StyleSheet,
@@ -32,8 +33,26 @@ import {
 
 /* ------------------------------------------------------------------ Avatar */
 
-export function Avatar({ name, size = 96 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 96, uri }: { name: string; size?: number; uri?: string | null }) {
   const letter = (name.trim().charAt(0) || '?').toUpperCase();
+  if (uri) {
+    return (
+      <Image
+        source={{ uri }}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={{
+          width: size,
+          height: size,
+          backgroundColor: colors.mint,
+          borderTopLeftRadius: size * 0.5,
+          borderTopRightRadius: size * 0.44,
+          borderBottomRightRadius: size * 0.5,
+          borderBottomLeftRadius: size * 0.46,
+        }}
+      />
+    );
+  }
   return (
     <View
       accessibilityElementsHidden

@@ -11,6 +11,7 @@ export default defineConfig({
       '@api': path.join(carpetaSistema, 'aplicacion', 'api', 'src'),
       '@movil': path.join(carpetaSistema, 'aplicacion', 'movil', 'src'),
       'react-native': path.join(aqui, 'stubs', 'react-native.ts'),
+      'expo-secure-store': path.join(aqui, 'stubs', 'expo-secure-store.ts'),
     },
   },
   test: {

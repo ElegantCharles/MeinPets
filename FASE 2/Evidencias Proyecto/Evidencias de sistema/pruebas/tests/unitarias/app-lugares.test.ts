@@ -152,7 +152,7 @@ describe('App: servicio de lugares', () => {
     simularFetch({
       locations: [
         { ...FILA, id: 1 },
-        { ...FILA, id: 2, categoria: 'laboratorio' },
+        { ...FILA, id: 2, categoria: 'zoologico' },
         { ...FILA, id: 3, latitud: 'abc' },
         { ...FILA, id: 4, longitud: undefined },
         { ...FILA, id: 5, latitud: '-33.05', longitud: '-71.63' },

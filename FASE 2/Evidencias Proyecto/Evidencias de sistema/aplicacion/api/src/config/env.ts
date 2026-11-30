@@ -18,6 +18,14 @@ const schema = z.object({
   JWT_SECRET: z.string().min(1).default(PLACEHOLDER_SECRET),
   JWT_EXPIRES_IN: z.string().default('7d'),
   CORS_ORIGIN: z.string().default(''),
+  RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
+  TRUST_PROXY: z
+    .string()
+    .default('')
+    .transform((value) => value === '1' || value.toLowerCase() === 'true'),
+  BREVO_API_KEY: z.string().default(''),
+  MAIL_FROM: z.string().default(''),
+  MAIL_FROM_NAME: z.string().default('MeinPets'),
 });
 
 const parsed = schema.safeParse(process.env);
@@ -36,6 +44,14 @@ if (vars.NODE_ENV === 'production' && vars.JWT_SECRET === PLACEHOLDER_SECRET) {
 
 export const env = {
   port: vars.PORT,
+  isProduction: vars.NODE_ENV === 'production',
+  mail: {
+    brevoApiKey: vars.BREVO_API_KEY,
+    from: vars.MAIL_FROM,
+    fromName: vars.MAIL_FROM_NAME,
+  },
+  rateLimitPerMinute: vars.RATE_LIMIT_PER_MINUTE,
+  trustProxy: vars.TRUST_PROXY,
   corsOrigins: vars.CORS_ORIGIN.split(',').map((origin) => origin.trim()).filter(Boolean),
   db: {
     host: vars.POSTGRES_HOST,

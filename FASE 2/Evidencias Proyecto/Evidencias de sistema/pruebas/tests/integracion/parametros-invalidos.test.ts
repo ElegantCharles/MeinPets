@@ -9,7 +9,7 @@ let servidor: Servidor;
 const LATITUD = 'La latitud debe ser un número entre -90 y 90';
 const LONGITUD = 'La longitud debe ser un número entre -180 y 180';
 const RADIO = 'El radio debe ser un número de metros entre 1 y 50000';
-const CATEGORIA = 'La categoría debe ser una de: veterinaria, urgencia_24h, pet_shop, farmacia_veterinaria';
+const CATEGORIA = 'La categoría debe ser una de: veterinaria, laboratorio, peluqueria, pet_shop';
 const ZONA = 'La zona visible debe venir como bbox=oeste,sur,este,norte con coordenadas válidas';
 const JUNTAS = 'Para buscar por cercanía envía lat y lng juntas';
 const SIN_PUNTO = 'El radio necesita lat y lng';
@@ -37,7 +37,7 @@ const CASOS: CasoInvalido[] = [
   { id: '013', descripcion: 'radio menor a 1 m', consulta: { lat: 0, lng: 0, radio: 0.5 }, mensaje: RADIO },
   { id: '014', descripcion: 'radio 50 001', consulta: { lat: 0, lng: 0, radio: 50001 }, mensaje: RADIO },
   { id: '015', descripcion: 'radio con letras', consulta: { lat: 0, lng: 0, radio: 'abc' }, mensaje: RADIO },
-  { id: '016', descripcion: 'categoría desconocida', consulta: { categoria: 'laboratorio' }, mensaje: CATEGORIA },
+  { id: '016', descripcion: 'categoría desconocida', consulta: { categoria: 'zoologico' }, mensaje: CATEGORIA },
   { id: '017', descripcion: 'zona visible con 3 valores', consulta: { bbox: '1,2,3' }, mensaje: ZONA },
   { id: '018', descripcion: 'zona visible con letras', consulta: { bbox: 'a,b,c,d' }, mensaje: ZONA },
   { id: '019', descripcion: 'zona visible con oeste mayor que este', consulta: { bbox: '-71.5,-33.1,-71.7,-32.9' }, mensaje: ZONA },

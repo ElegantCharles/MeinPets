@@ -1,12 +1,17 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { CalendarScreenProps } from '../navigation/types';
 import { CalendarEventItem, fetchCalendar } from '../services/treatments';
 import { useOnReconnect } from '../services/network';
+import { markVisited } from '../services/tour';
 import {
   Banner,
   CategoryIcon,
+  Chip,
+  MONTHS,
+  MonthCalendar,
+  monthTitle,
   ErrorState,
   IconCalendar,
   Skeleton,
@@ -16,10 +21,12 @@ import {
   StatusPill,
   TextButton,
   TopBar,
+  TourTip,
 } from '../components';
 import {
   StatusKey,
   colors,
+  parseIso,
   fonts,
   formatDateLong,
   radii,
@@ -28,6 +35,15 @@ import {
 } from '../theme';
 
 type Filter = 'all' | 'vencido' | 'proximo' | 'al_dia';
+type CalendarView = 'mes' | 'lista';
+
+const WEEKDAY_NAMES = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+
+function dayTitle(iso: string): string {
+  const date = parseIso(iso);
+  if (!date) return iso;
+  return `${WEEKDAY_NAMES[date.getDay()]} ${date.getDate()} de ${MONTHS[date.getMonth()]}`;
+}
 
 function toKey(estado: string): StatusKey {
   return estado === 'vencido' || estado === 'proximo' || estado === 'al_dia' ? estado : 'sin_fecha';
@@ -45,6 +61,10 @@ export default function CalendarScreen({ navigation }: CalendarScreenProps) {
   const [statusFilter, setStatusFilter] = useState<Filter>('all');
   const [loading, setLoading] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<unknown>(null);
+  const [view, setView] = useState<CalendarView>('mes');
+  const today = new Date();
+  const [shown, setShown] = useState({ year: today.getFullYear(), month: today.getMonth() });
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const loadCalendar = useCallback(async () => {
     setLoading(true);
@@ -63,6 +83,7 @@ export default function CalendarScreen({ navigation }: CalendarScreenProps) {
     loadCalendar();
     const unsubscribe = navigation.addListener('focus', () => {
       loadCalendar();
+      markVisited('calendario');
     });
     return unsubscribe;
   }, [navigation, loadCalendar]);
@@ -79,6 +100,74 @@ export default function CalendarScreen({ navigation }: CalendarScreenProps) {
 
   const filteredEvents =
     statusFilter === 'all' ? events : events.filter((e) => e.estado === statusFilter);
+
+  const byDay = useMemo(() => {
+    const map: Record<string, CalendarEventItem[]> = {};
+    for (const ev of events) {
+      const iso = ev.fecha_proximo_refuerzo.slice(0, 10);
+      (map[iso] ??= []).push(ev);
+    }
+    return map;
+  }, [events]);
+
+  const dots = useMemo(() => {
+    const map: Record<string, string[]> = {};
+    for (const [iso, list] of Object.entries(byDay)) {
+      map[iso] = list.map((ev) => statusColors[toKey(ev.estado)].fg);
+    }
+    return map;
+  }, [byDay]);
+
+  const monthPrefix = `${shown.year}-${String(shown.month + 1).padStart(2, '0')}`;
+  const monthEvents = events.filter((ev) => ev.fecha_proximo_refuerzo.startsWith(monthPrefix));
+  const dayEvents = selectedDay ? byDay[selectedDay] ?? [] : [];
+  const nextEvent = useMemo(() => {
+    const now = new Date().toISOString().slice(0, 10);
+    return [...events]
+      .filter((ev) => ev.fecha_proximo_refuerzo.slice(0, 10) >= now)
+      .sort((a, b) => (a.fecha_proximo_refuerzo < b.fecha_proximo_refuerzo ? -1 : 1))[0];
+  }, [events]);
+
+  const goToNext = () => {
+    if (!nextEvent) return;
+    const date = parseIso(nextEvent.fecha_proximo_refuerzo.slice(0, 10));
+    if (!date) return;
+    setShown({ year: date.getFullYear(), month: date.getMonth() });
+    setSelectedDay(nextEvent.fecha_proximo_refuerzo.slice(0, 10));
+  };
+
+  const renderRows = (list: CalendarEventItem[]) => (
+    <View style={styles.listCard}>
+      {list.map((ev, index) => {
+        const key = toKey(ev.estado);
+        const label = eventLabel(ev);
+        return (
+          <Pressable
+            key={ev.id}
+            onPress={() => navigation.navigate('PetDetail', { petId: ev.mascota_id })}
+            accessibilityRole="button"
+            accessibilityLabel={`${ev.tratamiento_nombre} de ${ev.mascota_nombre}, refuerzo ${formatDateLong(ev.fecha_proximo_refuerzo)}, ${label}. Ver ficha`}
+            style={({ pressed }) => [
+              styles.eventRow,
+              index > 0 && styles.eventDivider,
+              pressed && { backgroundColor: colors.mintSelected },
+            ]}
+          >
+            <CategoryIcon categoria={ev.tratamiento_categoria} size={40} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text numberOfLines={1} style={[t.rowTitle, { color: colors.ink }]}>
+                {ev.tratamiento_nombre}
+              </Text>
+              <Text numberOfLines={1} style={[t.small, { color: colors.inkSoft }]}>
+                {ev.mascota_nombre} · {formatDateLong(ev.fecha_proximo_refuerzo)}
+              </Text>
+            </View>
+            <StatusPill status={key} label={label} />
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   const summary: { key: Exclude<Filter, 'all'>; label: string; count: number }[] = [
     { key: 'vencido', label: 'Vencidos', count: countVencidos },
@@ -123,6 +212,61 @@ export default function CalendarScreen({ navigation }: CalendarScreenProps) {
               message="Cuando registres una dosis, su próximo refuerzo aparecerá aquí."
               style={styles.stateTop}
             />
+          ) : (
+            <>
+          <View style={styles.viewRow}>
+            <Chip label="Mes" selected={view === 'mes'} onPress={() => setView('mes')} />
+            <Chip label="Lista" selected={view === 'lista'} onPress={() => setView('lista')} />
+          </View>
+          {view === 'mes' ? (
+            <>
+              <MonthCalendar
+                year={shown.year}
+                month={shown.month}
+                selected={selectedDay}
+                dots={dots}
+                onSelect={(iso) => setSelectedDay(iso === selectedDay ? null : iso)}
+                onChangeMonth={(year, month) => {
+                  setShown({ year, month });
+                  setSelectedDay(null);
+                }}
+              />
+              <View style={styles.legend}>
+                {summary.map((s) => (
+                  <View key={s.key} style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: statusColors[s.key].fg }]} />
+                    <Text style={[t.small, { color: colors.inkSoft }]}>{s.label}</Text>
+                  </View>
+                ))}
+              </View>
+              {selectedDay ? (
+                <>
+                  <Text accessibilityRole="header" style={[t.cardTitle, { color: colors.ink }]}>
+                    {dayTitle(selectedDay)}
+                  </Text>
+                  {dayEvents.length > 0 ? (
+                    renderRows(dayEvents)
+                  ) : (
+                    <Text style={[t.body, { color: colors.inkSoft }]}>Este día no hay refuerzos.</Text>
+                  )}
+                </>
+              ) : monthEvents.length > 0 ? (
+                <Text style={[t.body, { color: colors.inkSoft }]}>
+                  {monthEvents.length === 1 ? '1 refuerzo' : `${monthEvents.length} refuerzos`} en {MONTHS[shown.month]}.
+                  Toca un día marcado para verlos.
+                </Text>
+              ) : (
+                <View style={styles.emptyBox}>
+                  <Text style={[t.cardTitle, { color: colors.ink, textAlign: 'center' }]}>
+                    {monthTitle(shown.year, shown.month).split(' ')[0]} está libre
+                  </Text>
+                  <Text style={[t.small, { color: colors.inkSoft, textAlign: 'center' }]}>
+                    No hay refuerzos este mes.
+                  </Text>
+                  {nextEvent ? <TextButton label="Ir al próximo refuerzo" onPress={goToNext} /> : null}
+                </View>
+              )}
+            </>
           ) : (
             <>
           <View style={styles.summaryRow}>
@@ -172,41 +316,15 @@ export default function CalendarScreen({ navigation }: CalendarScreenProps) {
               </Text>
             </View>
           ) : (
-            <View style={styles.listCard}>
-              {filteredEvents.map((ev, index) => {
-                const key = toKey(ev.estado);
-                const label = eventLabel(ev);
-                return (
-                  <Pressable
-                    key={ev.id}
-                    onPress={() => navigation.navigate('PetDetail', { petId: ev.mascota_id })}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${ev.tratamiento_nombre} de ${ev.mascota_nombre}, refuerzo ${formatDateLong(ev.fecha_proximo_refuerzo)}, ${label}. Ver ficha`}
-                    style={({ pressed }) => [
-                      styles.eventRow,
-                      index > 0 && styles.eventDivider,
-                      pressed && { backgroundColor: colors.mintSelected },
-                    ]}
-                  >
-                    <CategoryIcon categoria={ev.tratamiento_categoria} size={40} />
-                    <View style={{ flex: 1, gap: 2 }}>
-                      <Text numberOfLines={1} style={[t.rowTitle, { color: colors.ink }]}>
-                        {ev.tratamiento_nombre}
-                      </Text>
-                      <Text numberOfLines={1} style={[t.small, { color: colors.inkSoft }]}>
-                        {ev.mascota_nombre} · {formatDateLong(ev.fecha_proximo_refuerzo)}
-                      </Text>
-                    </View>
-                    <StatusPill status={key} label={label} />
-                  </Pressable>
-                );
-              })}
-            </View>
+            renderRows(filteredEvents)
+          )}
+            </>
           )}
             </>
           )}
         </ScrollView>
       </View>
+      <TourTip tab="Calendar" />
     </View>
   );
 }
@@ -227,6 +345,26 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 40,
     gap: 16,
+  },
+  viewRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  legend: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 16,
+    marginTop: -4,
+  },
+  legendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  legendDot: {
+    width: 8,
+    height: 8,
+    borderRadius: radii.small,
   },
   summaryRow: {
     flexDirection: 'row',

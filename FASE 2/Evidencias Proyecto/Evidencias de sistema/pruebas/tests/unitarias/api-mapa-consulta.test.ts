@@ -103,7 +103,7 @@ describe('GET /api/map/locations: armado de la consulta', () => {
     const espia = simularBase();
 
     await pedir(servidor, {
-      categoria: 'urgencia_24h',
+      categoria: 'laboratorio',
       bbox: '-71.7,-33.1,-71.5,-32.9',
       lat: -33.04,
       lng: -71.62,
@@ -111,7 +111,7 @@ describe('GET /api/map/locations: armado de la consulta', () => {
     });
 
     const { texto, parametros } = consultaEjecutada(espia);
-    expect(parametros).toEqual(['urgencia_24h', -71.7, -33.1, -71.5, -32.9, -71.62, -33.04, 1500, 1000]);
+    expect(parametros).toEqual(['laboratorio', -71.7, -33.1, -71.5, -32.9, -71.62, -33.04, 1500, 1000]);
     expect(numerosDeParametros(texto)).toEqual(parametros.map((_, indice) => indice + 1));
   });
 
@@ -160,7 +160,7 @@ describe('GET /api/map/locations: armado de la consulta', () => {
     ['radio en cero', { lat: 0, lng: 0, radio: 0 }],
     ['radio sobre el máximo', { lat: 0, lng: 0, radio: 50001 }],
     ['radio sin punto', { radio: 1000 }],
-    ['categoría desconocida', { categoria: 'laboratorio' }],
+    ['categoría desconocida', { categoria: 'zoologico' }],
     ['zona visible incompleta', { bbox: '1,2,3' }],
   ])('CP-S12-API-009 rechaza %s sin consultar la base', async (_nombre, consulta) => {
     const espia = simularBase();

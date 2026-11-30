@@ -33,7 +33,43 @@ export interface Pet {
   numero_chip: string | null;
   foto_url: string | null;
   es_tutor_principal: boolean;
+  archivada_en?: string | null;
+  peso_kg?: number | null;
+  peso_fecha?: string | null;
   tutores?: PetTutor[];
+}
+
+export interface PetWeight {
+  id: number;
+  peso_kg: number;
+  fecha: string;
+}
+
+export interface PetInvitation {
+  id: number;
+  email: string;
+  expira_en: string;
+  created_at: string;
+}
+
+export interface ReceivedInvitation {
+  id: number;
+  expira_en: string;
+  mascota_id: number;
+  mascota_nombre: string;
+  especie_nombre: string;
+  raza_nombre: string | null;
+  invita_nombre: string;
+}
+
+export function formatKg(kg: number | null | undefined): string {
+  if (kg === null || kg === undefined) return '';
+  return `${Number(kg).toLocaleString('es-CL', { maximumFractionDigits: 2 })} kg`;
+}
+
+export function parseKg(raw: string): number | null {
+  const value = Number(raw.trim().replace(',', '.'));
+  return Number.isFinite(value) && value > 0 && value < 200 ? Math.round(value * 100) / 100 : null;
 }
 
 export interface PetFormPayload {
@@ -144,4 +180,84 @@ export async function addPetTutor(id: number, email: string): Promise<Pet> {
     fallbackError: 'No se pudo asociar al cotutor',
   });
   return pet;
+}
+
+export async function removePetTutor(id: number, userId: number): Promise<Pet | null> {
+  const { pet } = await request<{ pet?: Pet }>(PETS.TUTOR(id, userId), {
+    method: 'DELETE',
+    fallbackError: 'No se pudo quitar a esa persona. Intenta de nuevo.',
+  });
+  return pet ?? null;
+}
+
+export async function archivePet(id: number, archivada: boolean): Promise<Pet> {
+  const { pet } = await request<{ pet: Pet }>(PETS.ARCHIVE(id), {
+    method: 'PUT',
+    body: { archivada },
+    fallbackError: 'No se pudo guardar el cambio. Intenta de nuevo.',
+  });
+  return pet;
+}
+
+export async function fetchWeights(id: number): Promise<PetWeight[]> {
+  const { weights } = await request<{ weights: PetWeight[] }>(PETS.WEIGHTS(id), {
+    fallbackError: 'No se pudo cargar el historial de peso.',
+  });
+  return weights ?? [];
+}
+
+export async function addWeight(id: number, pesoKg: number, fecha: string): Promise<PetWeight> {
+  const { weight } = await request<{ weight: PetWeight }>(PETS.WEIGHTS(id), {
+    method: 'POST',
+    body: { peso_kg: pesoKg, fecha },
+    fallbackError: 'No se pudo guardar el peso. Intenta de nuevo.',
+  });
+  return weight;
+}
+
+export async function deleteWeight(id: number, weightId: number): Promise<void> {
+  await request(PETS.WEIGHT(id, weightId), {
+    method: 'DELETE',
+    fallbackError: 'No se pudo borrar el registro. Intenta de nuevo.',
+  });
+}
+
+export async function fetchPetInvitations(id: number): Promise<PetInvitation[]> {
+  const { invitations } = await request<{ invitations: PetInvitation[] }>(PETS.INVITATIONS(id), {
+    fallbackError: 'No se pudieron cargar las invitaciones.',
+  });
+  return invitations ?? [];
+}
+
+export async function invitePerson(id: number, email: string): Promise<{ invitation: PetInvitation; mailSent: boolean }> {
+  const { invitation, mail_enviado } = await request<{ invitation: PetInvitation; mail_enviado: boolean }>(
+    PETS.INVITATIONS(id),
+    { method: 'POST', body: { email }, fallbackError: 'No se pudo enviar la invitación. Intenta de nuevo.' }
+  );
+  return { invitation, mailSent: mail_enviado };
+}
+
+export async function cancelInvitation(id: number, invitationId: number): Promise<void> {
+  await request(PETS.INVITATION(id, invitationId), {
+    method: 'DELETE',
+    fallbackError: 'No se pudo cancelar la invitación.',
+  });
+}
+
+export async function fetchReceivedInvitations(): Promise<ReceivedInvitation[]> {
+  const { invitations } = await request<{ invitations: ReceivedInvitation[] }>(API_CONFIG.ENDPOINTS.INVITATIONS.LIST, {
+    fallbackError: 'No se pudieron cargar tus invitaciones.',
+  });
+  return invitations ?? [];
+}
+
+export async function answerInvitation(invitationId: number, accept: boolean): Promise<number | null> {
+  const path = accept
+    ? API_CONFIG.ENDPOINTS.INVITATIONS.ACCEPT(invitationId)
+    : API_CONFIG.ENDPOINTS.INVITATIONS.REJECT(invitationId);
+  const result = await request<{ mascota_id?: number }>(path, {
+    method: 'POST',
+    fallbackError: 'No se pudo responder la invitación. Intenta de nuevo.',
+  });
+  return result?.mascota_id ?? null;
 }

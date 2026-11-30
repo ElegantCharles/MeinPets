@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
+import { addBoosterToCalendar, calendarSupported } from '../services/calendar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { TreatmentFormScreenProps } from '../navigation/types';
 import {
@@ -24,6 +25,8 @@ import {
 import {
   Avatar,
   BottomSheet,
+  GhostButton,
+  MonthCalendar,
   CategoryIcon,
   Chip,
   ErrorBox,
@@ -98,9 +101,21 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
   const [boosterTextOpen, setBoosterTextOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
 
+  const [isFirstDose, setIsFirstDose] = useState(false);
+  const [addToCalendar, setAddToCalendar] = useState(calendarSupported);
+  const [dirty, setDirty] = useState(false);
+  const [leaveAction, setLeaveAction] = useState<{ run: () => void } | null>(null);
+  const savedRef = useRef(false);
+  const today = new Date();
+  const [pickerMonth, setPickerMonth] = useState({ year: today.getFullYear(), month: today.getMonth() });
+
   const [initialLoading, setInitialLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (errorMessage) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [errorMessage]);
 
   useEffect(() => {
     let mounted = true;
@@ -127,6 +142,9 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
             }
           }
         } else if (items.length > 0) {
+          fetchPetTreatments(petId)
+            .then((records) => mounted && setIsFirstDose(records.length === 0))
+            .catch(() => undefined);
           const first = items[0];
           setSelectedTreatmentId(first.id);
           setFechaProximoRefuerzo(
@@ -153,6 +171,16 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
     };
   }, [especieId, petId, recordId]);
 
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', (event) => {
+        if (!dirty || savedRef.current) return;
+        event.preventDefault();
+        setLeaveAction({ run: () => navigation.dispatch(event.data.action) });
+      }),
+    [navigation, dirty]
+  );
+
   const selectedTreatment = catalog.find((item) => item.id === selectedTreatmentId) || null;
 
   const filteredCatalog =
@@ -163,6 +191,7 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
   /* ------------------------------------------------------------ acciones */
 
   const handleSelectTreatment = (item: TreatmentCatalogItem) => {
+    setDirty(true);
     setSelectedTreatmentId(item.id);
     setFechaProximoRefuerzo(computeSuggestedBoosterDate(fechaAplicacion, item.intervalo_refuerzo_dias));
     setManualBoosterEdited(false);
@@ -170,6 +199,7 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
   };
 
   const handleChangeFechaAplicacion = (value: string) => {
+    setDirty(true);
     setFechaAplicacion(value);
     if (!manualBoosterEdited && selectedTreatment) {
       const suggested = computeSuggestedBoosterDate(value, selectedTreatment.intervalo_refuerzo_dias);
@@ -185,6 +215,7 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
   };
 
   const handleChangeBoosterManual = (value: string) => {
+    setDirty(true);
     setFechaProximoRefuerzo(value);
     setManualBoosterEdited(true);
   };
@@ -241,14 +272,31 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
         notas: notas.trim().length > 0 ? notas.trim() : null,
       };
 
+      savedRef.current = true;
       if (isEditing && recordId) {
         await updatePetTreatment(petId, recordId, payload);
-      } else {
-        await createPetTreatment(petId, payload);
+        navigation.navigate('PetDetail', { petId });
+        return;
       }
-
-      navigation.navigate('PetDetail', { petId });
+      await createPetTreatment(petId, payload);
+      if (addToCalendar && payload.fecha_proximo_refuerzo && selectedTreatment) {
+        await addBoosterToCalendar({
+          petName,
+          treatmentName: selectedTreatment.nombre,
+          boosterDate: payload.fecha_proximo_refuerzo,
+          intervalDays: selectedTreatment.intervalo_refuerzo_dias,
+        }).catch(() => undefined);
+      }
+      navigation.replace('DoseSaved', {
+        petId,
+        petName,
+        especieId,
+        treatmentName: selectedTreatment?.nombre ?? 'La dosis',
+        boosterDate: payload.fecha_proximo_refuerzo,
+        first: isFirstDose,
+      });
     } catch (error) {
+      savedRef.current = false;
       setErrorMessage(
         error instanceof Error ? error.message : 'No se pudo guardar la dosis. Intenta de nuevo.'
       );
@@ -312,11 +360,21 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
         />
 
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {errorMessage ? <ErrorBox message={errorMessage} /> : null}
+
+          {isFirstDose && !isEditing ? (
+            <View style={styles.firstHint}>
+              <Text style={[t.rowTitle, { color: colors.ink }]}>Primera dosis</Text>
+              <Text style={[t.small, { color: colors.inkSoft }]}>
+                Registremos la primera dosis de {petName}. Mira su carnet de papel.
+              </Text>
+            </View>
+          ) : null}
 
           {/* Tratamiento */}
           <View style={{ gap: 8 }}>
@@ -333,6 +391,19 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
               }
               onPress={() => setSheetOpen(true)}
             />
+            {selectedTreatment ? (
+              <TextButton
+                label="¿Para qué sirve?"
+                onPress={() =>
+                  navigation.navigate('TreatmentInfo', {
+                    treatmentId: selectedTreatment.id,
+                    especieId,
+                    petName,
+                  })
+                }
+                style={{ alignSelf: 'flex-start', marginLeft: -8, marginTop: -4 }}
+              />
+            ) : null}
           </View>
 
           {/* Fecha de aplicación */}
@@ -356,14 +427,19 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
               />
             ) : null}
             {showCustomDate ? (
-              <TextField
-                label="Fecha de aplicación (AAAA-MM-DD)"
-                placeholder="2026-10-08"
-                value={fechaAplicacion}
-                onChangeText={handleChangeFechaAplicacion}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
+              <>
+                <MonthCalendar
+                  year={pickerMonth.year}
+                  month={pickerMonth.month}
+                  selected={fechaAplicacion}
+                  maxIso={todayIso()}
+                  onSelect={handleChangeFechaAplicacion}
+                  onChangeMonth={(year, month) => setPickerMonth({ year, month })}
+                />
+                <Text style={[t.small, { color: colors.inkSoft }]}>
+                  Aplicada el {formatDateLong(fechaAplicacion)}. Las fechas futuras no se pueden elegir.
+                </Text>
+              </>
             ) : null}
           </View>
 
@@ -428,6 +504,23 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
             ) : null}
           </View>
 
+          {calendarSupported && !isEditing ? (
+            <Pressable
+              onPress={() => setAddToCalendar((value) => !value)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: addToCalendar }}
+              accessibilityLabel="Agregar el refuerzo al calendario del teléfono"
+              style={({ pressed }) => [styles.optionalRow, pressed && { opacity: 0.8 }]}
+            >
+              <View style={[styles.checkBox, addToCalendar && styles.checkBoxOn]}>
+                {addToCalendar ? <IconCheck size={14} color={colors.onTeal} strokeWidth={3} /> : null}
+              </View>
+              <Text style={[t.body, { color: colors.ink, flex: 1, fontFamily: fonts.textMedium }]}>
+                Agregar al calendario del teléfono
+              </Text>
+            </Pressable>
+          ) : null}
+
           {/* Más detalles */}
           {detailsOpen ? (
             <View style={{ gap: 16 }}>
@@ -475,6 +568,23 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
           />
         </View>
       </View>
+
+      <BottomSheet visible={leaveAction !== null} onClose={() => setLeaveAction(null)} title="¿Salir sin guardar?">
+        <View style={{ gap: 12, paddingTop: 4 }}>
+          <Text style={[t.body, { color: colors.inkSoft }]}>Perderás lo que escribiste en esta dosis.</Text>
+          <PrimaryButton label="Seguir editando" onPress={() => setLeaveAction(null)} />
+          <GhostButton
+            label="Salir sin guardar"
+            tone="danger"
+            onPress={() => {
+              const action = leaveAction;
+              setLeaveAction(null);
+              savedRef.current = true;
+              action?.run();
+            }}
+          />
+        </View>
+      </BottomSheet>
 
       {/* Hoja: elegir tratamiento */}
       <BottomSheet
@@ -536,6 +646,26 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
 }
 
 const styles = StyleSheet.create({
+  firstHint: {
+    backgroundColor: colors.mint,
+    borderRadius: radii.tile,
+    padding: 14,
+    gap: 2,
+  },
+  checkBox: {
+    width: 24,
+    height: 24,
+    borderRadius: radii.small,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkBoxOn: {
+    backgroundColor: colors.teal,
+    borderColor: colors.teal,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.ground,

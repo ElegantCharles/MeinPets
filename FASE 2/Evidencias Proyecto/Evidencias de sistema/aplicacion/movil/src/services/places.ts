@@ -34,9 +34,9 @@ export interface PlaceCategoryInfo {
 
 export const PLACE_CATEGORIES: PlaceCategoryInfo[] = [
   { key: 'veterinaria', chip: 'Veterinarias', label: 'Veterinaria', glyph: 'V' },
-  { key: 'urgencia_24h', chip: '24 h', label: 'Urgencia 24 h', glyph: '24' },
+  { key: 'laboratorio', chip: 'Laboratorios', label: 'Laboratorio clínico', glyph: 'L' },
+  { key: 'peluqueria', chip: 'Peluquerías', label: 'Peluquería', glyph: 'P' },
   { key: 'pet_shop', chip: 'Tiendas', label: 'Tienda de mascotas', glyph: 'T' },
-  { key: 'farmacia_veterinaria', chip: 'Farmacias', label: 'Farmacia veterinaria', glyph: 'F' },
 ];
 
 interface PlaceRow {
@@ -135,12 +135,55 @@ function clock(minutes: number): string {
   return `${hh}:${mm}`;
 }
 
+const OSM_DAYS = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'];
+
+function osmDayMatches(spec: string, day: number): boolean {
+  return spec.split(',').some((part) => {
+    const range = part.trim().split('-').map((value) => OSM_DAYS.indexOf(value.trim()));
+    if (range.some((index) => index < 0)) return false;
+    if (range.length === 1) return range[0] === day;
+    const [from, to] = range;
+    return from <= to ? day >= from && day <= to : day >= from || day <= to;
+  });
+}
+
+function osmOpenStatus(raw: string, now: Date): OpenStatus | null {
+  if (raw === '24/7') return { open: true, text: 'Abierto 24 h' };
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  let todaySpans: [number, number][] | null = null;
+  for (const rule of raw.split(';')) {
+    const match = rule.trim().match(/^([a-z ,-]+?)\s+(off|closed|[\d:,\s-]+)$/);
+    if (!match && !/^[\d:,\s-]+$/.test(rule.trim())) return null;
+    const days = match ? match[1] : 'mo-su';
+    const times = match ? match[2] : rule.trim();
+    if (!osmDayMatches(days.replace(/\s+/g, ''), now.getDay())) continue;
+    if (times === 'off' || times === 'closed') {
+      todaySpans = [];
+      continue;
+    }
+    const spans = times.split(',').map((span) => {
+      const parts = span.trim().match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
+      return parts
+        ? ([Number(parts[1]) * 60 + Number(parts[2]), Number(parts[3]) * 60 + Number(parts[4])] as [number, number])
+        : null;
+    });
+    if (spans.some((span) => span === null)) return null;
+    todaySpans = spans as [number, number][];
+  }
+  if (todaySpans === null) return null;
+  if (todaySpans.length === 0) return { open: false, text: 'Cerrado hoy' };
+  const current = todaySpans.find(([opens, closes]) => minutes >= opens && minutes < closes);
+  if (current) return { open: true, text: `Abierto · ${clock(current[1])}` };
+  const later = todaySpans.find(([opens]) => opens > minutes);
+  return later ? { open: false, text: `Cerrado · abre ${clock(later[0])}` } : { open: false, text: 'Cerrado por hoy' };
+}
+
 export function openStatus(horario: string | null, now: Date = new Date()): OpenStatus | null {
   if (!horario) return null;
   const raw = horario.trim().toLowerCase();
   if (/^24\s*(h|horas?)/.test(raw)) return { open: true, text: 'Abierto 24 h' };
   const match = raw.match(/^(\d{1,2}):(\d{2})\s*[-–]\s*(\d{1,2}):(\d{2})$/);
-  if (!match) return null;
+  if (!match) return osmOpenStatus(raw, now);
   const opens = Number(match[1]) * 60 + Number(match[2]);
   const closes = Number(match[3]) * 60 + Number(match[4]);
   const minutes = now.getHours() * 60 + now.getMinutes();

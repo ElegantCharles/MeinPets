@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Image,
   Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,9 +17,16 @@ import {
   Pet,
   fetchPetById,
   deletePet,
-  addPetTutor,
   formatPetAge,
+  removePetTutor,
+  PetTutor,
 } from '../services/pets';
+import { DEMO_PET_ID, demoPet, demoTreatments } from '../services/onboarding';
+import { shareCarnet } from '../services/carnetPdf';
+import { getSession } from '../services/session';
+import { archivePet, formatKg } from '../services/pets';
+import { pickPhoto, removePhoto, usePhoto } from '../services/photos';
+import { syncReminders } from '../services/reminders';
 import {
   PetTreatmentRecord,
   fetchPetTreatments,
@@ -42,12 +51,14 @@ import {
   IconMore,
   IconPlus,
   IconSyringe,
+  IconUser,
   PopoverMenu,
   PrimaryButton,
   StatusPill,
   TextButton,
   Tile,
   TopBar,
+  useToast,
 } from '../components';
 import {
   StatusKey,
@@ -83,7 +94,18 @@ function statusLabel(key: StatusKey, days: number | null): string {
 
 export default function PetDetailScreen({ navigation, route }: PetDetailScreenProps) {
   const { petId } = route.params;
+  const isDemo = petId === DEMO_PET_ID;
   const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const [myId, setMyId] = useState<number | null>(null);
+  const [sharing, setSharing] = useState(false);
+  const [tutorToRemove, setTutorToRemove] = useState<PetTutor | null>(null);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
+  const [archiving, setArchiving] = useState(false);
+  const [attachNote, setAttachNote] = useState<string | null>(null);
+  const photo = usePhoto('mascota', petId);
+  const [removingTutor, setRemovingTutor] = useState(false);
 
   const [pet, setPet] = useState<Pet | null>(null);
   const [treatments, setTreatments] = useState<PetTreatmentRecord[]>([]);
@@ -96,6 +118,7 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
   const [deleting, setDeleting] = useState(false);
 
   const [selectedRecord, setSelectedRecord] = useState<PetTreatmentRecord | null>(null);
+  const attachment = usePhoto('adjunto', selectedRecord?.id);
   const [confirmingRecord, setConfirmingRecord] = useState(false);
   const [deletingRecordId, setDeletingRecordId] = useState<number | null>(null);
   const [addingToCalendar, setAddingToCalendar] = useState(false);
@@ -106,27 +129,31 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
     needsSettings?: boolean;
   } | null>(null);
 
-  const [showInvite, setShowInvite] = useState(false);
-  const [coTutorEmail, setCoTutorEmail] = useState('');
-  const [addingTutor, setAddingTutor] = useState(false);
-  const [tutorFeedback, setTutorFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(
-    null
-  );
 
   const loadPet = useCallback(async () => {
     setLoading(true);
     setErrorMessage(null);
     setLoadError(null);
     try {
-      const [data, records] = await Promise.all([fetchPetById(petId), fetchPetTreatments(petId)]);
+      if (isDemo) {
+        setPet(demoPet());
+        setTreatments(demoTreatments());
+        return;
+      }
+      const [data, records, session] = await Promise.all([
+        fetchPetById(petId),
+        fetchPetTreatments(petId),
+        getSession(),
+      ]);
       setPet(data);
       setTreatments(records);
+      setMyId(session?.user.id ?? null);
     } catch (error) {
       setLoadError(error ?? new Error('No se pudo cargar la ficha de la mascota.'));
     } finally {
       setLoading(false);
     }
-  }, [petId]);
+  }, [petId, isDemo]);
 
   useEffect(() => {
     loadPet();
@@ -181,7 +208,55 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
     return candidates.length > 0 ? candidates[0] : null;
   }, [sortedTreatments, latestIds]);
 
+  const demoNotice = () => toast.show('Es una mascota de ejemplo. Agrega la tuya para registrar dosis.');
+
+  const handleShare = async () => {
+    if (!pet) return;
+    setMenuOpen(false);
+    setSharing(true);
+    try {
+      await shareCarnet(pet, treatments);
+    } catch {
+      toast.show('No pudimos preparar el carnet. Intenta de nuevo.');
+    } finally {
+      setSharing(false);
+    }
+  };
+
+  const handleRemoveTutor = async () => {
+    if (!tutorToRemove) return;
+    setRemovingTutor(true);
+    try {
+      const updated = await removePetTutor(petId, tutorToRemove.id);
+      if (updated) setPet(updated);
+      toast.show(`${tutorToRemove.nombre_completo} ya no ve esta ficha.`);
+      setTutorToRemove(null);
+    } catch (error) {
+      setTutorToRemove(null);
+      setErrorMessage(error instanceof Error ? error.message : 'No se pudo quitar a esa persona.');
+    } finally {
+      setRemovingTutor(false);
+    }
+  };
+
+  const handleLeave = async () => {
+    if (myId === null) return;
+    setRemovingTutor(true);
+    try {
+      await removePetTutor(petId, myId);
+      navigation.replace('Tabs', { screen: 'Pets' });
+    } catch (error) {
+      setConfirmLeave(false);
+      setRemovingTutor(false);
+      setErrorMessage(error instanceof Error ? error.message : 'No se pudo dejar esta mascota.');
+    }
+  };
+
   const goToNewDose = () => {
+    if (isDemo) {
+      demoNotice();
+      return;
+    }
     if (!pet) return;
     navigation.navigate('TreatmentForm', {
       petId: pet.id,
@@ -191,6 +266,11 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
   };
 
   const goToEditDose = (rec: PetTreatmentRecord) => {
+    if (isDemo) {
+      setSelectedRecord(null);
+      demoNotice();
+      return;
+    }
     if (!pet) return;
     setSelectedRecord(null);
     setConfirmingRecord(false);
@@ -257,26 +337,36 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
     }
   };
 
-  const handleAddTutor = async () => {
-    setTutorFeedback(null);
-    const trimmed = coTutorEmail.trim().toLowerCase();
-    if (!trimmed) {
-      setTutorFeedback({ type: 'err', text: 'Escribe el correo de tu familiar registrado.' });
-      return;
-    }
-    setAddingTutor(true);
+  const handleArchive = async (archivada: boolean) => {
+    setArchiving(true);
     try {
-      const updated = await addPetTutor(petId, trimmed);
-      setPet(updated);
-      setCoTutorEmail('');
-      setTutorFeedback({ type: 'ok', text: 'Listo, ya comparten la ficha.' });
+      const updated = await archivePet(petId, archivada);
+      syncReminders();
+      if (archivada) {
+        setConfirmArchive(false);
+        navigation.replace('Tabs', { screen: 'Pets' });
+      } else {
+        setPet(updated);
+        toast.show(`${updated.nombre} volvió a tu lista.`);
+      }
     } catch (error) {
-      setTutorFeedback({
-        type: 'err',
-        text: error instanceof Error ? error.message : 'No se pudo agregar al familiar.',
-      });
+      setConfirmArchive(false);
+      setErrorMessage(error instanceof Error ? error.message : 'No se pudo guardar el cambio.');
     } finally {
-      setAddingTutor(false);
+      setArchiving(false);
+    }
+  };
+
+  const handleAttach = async (source: 'camera' | 'library') => {
+    if (!selectedRecord) return;
+    setAttachNote(null);
+    const result = await pickPhoto('adjunto', selectedRecord.id, source);
+    if (result.status === 'denied') {
+      setAttachNote(
+        result.canAskAgain
+          ? 'Necesitamos el permiso para guardar la foto. Toca de nuevo y acepta.'
+          : 'El permiso está desactivado. Actívalo en los ajustes del teléfono.'
+      );
     }
   };
 
@@ -328,7 +418,9 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
   const breed = pet.raza_nombre || `${pet.especie_nombre} mestizo`;
   const sterilized = pet.sexo === 'macho' ? 'Esterilizado' : 'Esterilizada';
   const hasDoses = sortedTreatments.length > 0;
+  const isPrincipal = pet.es_tutor_principal;
   const canAddToCalendar =
+    !isDemo &&
     calendarSupported &&
     selectedRecord !== null &&
     latestIds.has(selectedRecord.id) &&
@@ -351,19 +443,22 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
               onTeal
               onBack={goBack}
               right={
-                <IconButton label="Más opciones" onPress={() => setMenuOpen(true)} onTeal>
-                  <IconMore color={colors.onTeal} />
-                </IconButton>
+                isDemo ? undefined : (
+                  <IconButton label="Más opciones" onPress={() => setMenuOpen(true)} onTeal>
+                    <IconMore color={colors.onTeal} />
+                  </IconButton>
+                )
               }
             />
             <View style={styles.heroRow}>
-              <Avatar name={pet.nombre} size={96} />
+              <Avatar name={pet.nombre} size={96} uri={photo} />
               <View style={{ flex: 1, gap: 4 }}>
                 <Text accessibilityRole="header" numberOfLines={2} style={[t.petName, { color: colors.onTeal }]}>
                   {pet.nombre}
                 </Text>
                 <Text style={[t.body, { color: colors.onTealSoft }]}>
                   {breed} · {sexLabel} · {formatPetAge(pet.fecha_nacimiento)}
+                  {pet.peso_kg ? ` · ${formatKg(pet.peso_kg)}` : ''}
                 </Text>
               </View>
             </View>
@@ -371,6 +466,23 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
 
           <View style={styles.body}>
             {errorMessage ? <ErrorBox message={errorMessage} /> : null}
+            {sharing ? <Banner message="Preparando el carnet…" /> : null}
+            {pet.archivada_en ? (
+              <View style={styles.memoryCard}>
+                <Text style={[t.rowTitle, { color: colors.ink }]}>
+                  La ficha de {pet.nombre} está guardada como recuerdo.
+                </Text>
+                <Text style={[t.small, { color: colors.inkSoft }]}>No recibes sus avisos. No se borró nada.</Text>
+                {isPrincipal ? (
+                  <TextButton
+                    label={archiving ? 'Activando…' : `Volver a activar a ${pet.nombre}`}
+                    onPress={() => handleArchive(false)}
+                    disabled={archiving}
+                    style={{ alignSelf: 'flex-start', marginLeft: -8 }}
+                  />
+                ) : null}
+              </View>
+            ) : null}
             {loadError ? (
               <Banner message="No pudimos actualizar la ficha." actionLabel="Reintentar" onAction={loadPet} />
             ) : null}
@@ -440,7 +552,8 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
             {hasDoses ? (
               <View style={styles.card}>
                 <View style={styles.cardHeader}>
-                  <Text style={[t.cardTitle, { color: colors.ink, flex: 1 }]}>Carnet sanitario</Text>
+                  <Text style={[t.cardTitle, { color: colors.ink, flex: 1 }]}>Carnet de salud</Text>
+                  <TextButton label="Ver todo" onPress={() => navigation.navigate('Carnet', { petId: pet.id })} />
                   <TextButton
                     label="Registrar dosis"
                     onPress={goToNewDose}
@@ -510,75 +623,30 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
               <IconChevronRight color={colors.inkSoft} size={20} />
             </Pressable>
 
-            {/* Tutores */}
-            <View style={styles.card}>
-              {pet.tutores && pet.tutores.length > 0 ? (
-                pet.tutores.map((tutor, index) => (
-                  <View key={tutor.id} style={[styles.tutorRow, index > 0 && styles.tutorDivider]}>
-                    <View style={styles.tutorAvatar}>
-                      <Text style={{ fontFamily: fonts.display, fontSize: 16, color: colors.teal }}>
-                        {initials(tutor.nombre_completo)}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={[t.rowTitle, { color: colors.ink }]}>
-                        {tutor.nombre_completo}
-                      </Text>
-                      <Text style={[t.small, { color: colors.inkSoft }]}>
-                        {tutor.es_tutor_principal ? 'Tutor principal' : 'Cotutor'}
-                      </Text>
-                    </View>
-                  </View>
-                ))
-              ) : (
-                <Text style={[t.body, { color: colors.inkSoft }]}>Tutor registrado.</Text>
-              )}
-
-              <View style={styles.inviteDivider} />
-
-              {showInvite ? (
-                <View style={{ gap: 10 }}>
-                  <View style={styles.inviteRow}>
-                    <TextInput
-                      style={styles.inviteInput}
-                      placeholder="Correo de tu familiar"
-                      placeholderTextColor={colors.placeholder}
-                      accessibilityLabel="Correo de tu familiar registrado"
-                      value={coTutorEmail}
-                      onChangeText={setCoTutorEmail}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      keyboardType="email-address"
-                    />
-                    <PrimaryButton
-                      label="Asociar"
-                      onPress={handleAddTutor}
-                      loading={addingTutor}
-                      style={{ height: 52, borderRadius: 16, paddingHorizontal: 18 }}
-                    />
-                  </View>
-                  {tutorFeedback ? (
-                    <Text
-                      style={[
-                        t.small,
-                        {
-                          fontFamily: fonts.textSemi,
-                          color: tutorFeedback.type === 'ok' ? colors.teal : colors.danger,
-                        },
-                      ]}
-                    >
-                      {tutorFeedback.text}
-                    </Text>
-                  ) : null}
+            {/* Familia */}
+            {!isDemo ? (
+              <Pressable
+                onPress={() => navigation.navigate('Family', { petId: pet.id })}
+                accessibilityRole="button"
+                accessibilityLabel={`Familia de ${pet.nombre}: ${(pet.tutores ?? []).length} con acceso`}
+                style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.85 }]}
+              >
+                <View style={[styles.linkIcon, { backgroundColor: colors.mint }]}>
+                  <IconUser size={20} color={colors.ink} />
                 </View>
-              ) : (
-                <TextButton
-                  label="Invitar a un familiar"
-                  onPress={() => setShowInvite(true)}
-                  icon={<IconPlus color={colors.teal} size={18} />}
-                />
-              )}
-            </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[t.rowTitle, { color: colors.ink, fontFamily: fonts.textMedium }]}>Familia</Text>
+                  <Text style={[t.small, { color: colors.inkSoft }]}>
+                    {(pet.tutores ?? []).length <= 1
+                      ? isPrincipal
+                        ? 'Invita a alguien a cuidarla contigo'
+                        : 'Solo tú'
+                      : `${(pet.tutores ?? []).length} personas la cuidan`}
+                  </Text>
+                </View>
+                <IconChevronRight color={colors.inkSoft} size={20} />
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </ScrollView>
@@ -589,22 +657,77 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
         onClose={() => setMenuOpen(false)}
         items={[
           {
-            label: 'Editar datos',
+            label: 'Editar mascota',
             onPress: () => {
               setMenuOpen(false);
               navigation.navigate('PetForm', { petId: pet.id });
             },
           },
           {
-            label: 'Eliminar mascota',
-            danger: true,
+            label: `Datos de ${pet.nombre}`,
             onPress: () => {
               setMenuOpen(false);
-              setTimeout(() => setConfirmDeletePet(true), 300);
+              navigation.navigate('PetData', { petId: pet.id });
             },
           },
+          {
+            label: 'Familia',
+            onPress: () => {
+              setMenuOpen(false);
+              navigation.navigate('Family', { petId: pet.id });
+            },
+          },
+          {
+            label: 'Compartir carnet',
+            onPress: handleShare,
+          },
+          ...(isPrincipal && !pet.archivada_en
+            ? [
+                {
+                  label: 'Guardar como recuerdo',
+                  onPress: () => {
+                    setMenuOpen(false);
+                    setTimeout(() => setConfirmArchive(true), 300);
+                  },
+                },
+              ]
+            : []),
+          isPrincipal
+            ? {
+                label: 'Eliminar mascota',
+                danger: true,
+                onPress: () => {
+                  setMenuOpen(false);
+                  setTimeout(() => setConfirmDeletePet(true), 300);
+                },
+              }
+            : {
+                label: 'Dejar de compartir',
+                danger: true,
+                onPress: () => {
+                  setMenuOpen(false);
+                  setTimeout(() => setConfirmLeave(true), 300);
+                },
+              },
         ]}
       />
+
+      <BottomSheet
+        visible={confirmArchive}
+        onClose={() => (archiving ? undefined : setConfirmArchive(false))}
+        title={`Guardar a ${pet.nombre} como recuerdo`}
+      >
+        <View style={{ gap: 12, paddingTop: 4 }}>
+          <Text style={[t.body, { color: colors.inkSoft }]}>
+            Si {pet.nombre} ya no está contigo, su ficha y su carnet quedan guardados. Dejarás de recibir sus avisos.
+          </Text>
+          <Text style={[t.small, { color: colors.inkSoft }]}>
+            No se borra nada. Puedes volver a activarla cuando quieras.
+          </Text>
+          <PrimaryButton label="Guardar como recuerdo" onPress={() => handleArchive(true)} loading={archiving} />
+          <GhostButton label="Ahora no" onPress={() => setConfirmArchive(false)} disabled={archiving} />
+        </View>
+      </BottomSheet>
 
       {/* Confirmar eliminar mascota */}
       <BottomSheet
@@ -627,6 +750,56 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
             label="Cancelar"
             onPress={() => setConfirmDeletePet(false)}
             disabled={deleting}
+            style={{ height: 52, borderRadius: radii.button, borderColor: colors.line }}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={tutorToRemove !== null}
+        onClose={() => (removingTutor ? undefined : setTutorToRemove(null))}
+        title={tutorToRemove ? `¿Quitar a ${tutorToRemove.nombre_completo}?` : undefined}
+      >
+        <View style={{ gap: 16, paddingTop: 4 }}>
+          <Text style={[t.body, { color: colors.inkSoft }]}>
+            Dejará de ver la ficha y el carnet de {pet.nombre}. Puedes invitarle otra vez cuando quieras.
+          </Text>
+          <GhostButton
+            label={removingTutor ? 'Quitando…' : 'Sí, quitar'}
+            tone="danger"
+            onPress={handleRemoveTutor}
+            disabled={removingTutor}
+            style={{ height: 52, borderRadius: radii.button }}
+          />
+          <GhostButton
+            label="Cancelar"
+            onPress={() => setTutorToRemove(null)}
+            disabled={removingTutor}
+            style={{ height: 52, borderRadius: radii.button, borderColor: colors.line }}
+          />
+        </View>
+      </BottomSheet>
+
+      <BottomSheet
+        visible={confirmLeave}
+        onClose={() => (removingTutor ? undefined : setConfirmLeave(false))}
+        title={`¿Dejar de compartir a ${pet.nombre}?`}
+      >
+        <View style={{ gap: 16, paddingTop: 4 }}>
+          <Text style={[t.body, { color: colors.inkSoft }]}>
+            Ya no verás su ficha ni su carnet. Su tutor principal conserva todo.
+          </Text>
+          <GhostButton
+            label={removingTutor ? 'Saliendo…' : 'Sí, dejar de compartir'}
+            tone="danger"
+            onPress={handleLeave}
+            disabled={removingTutor}
+            style={{ height: 52, borderRadius: radii.button }}
+          />
+          <GhostButton
+            label="Cancelar"
+            onPress={() => setConfirmLeave(false)}
+            disabled={removingTutor}
             style={{ height: 52, borderRadius: radii.button, borderColor: colors.line }}
           />
         </View>
@@ -683,6 +856,42 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
                 <DetailLine label="Lote o marca" value={selectedRecord.lote_producto} />
               ) : null}
               {selectedRecord.notas ? <DetailLine label="Notas" value={selectedRecord.notas} /> : null}
+              {!isDemo ? (
+                <View style={styles.attach}>
+                  <Text style={[t.label, { color: colors.inkLabel }]}>Foto del carnet</Text>
+                  {attachment ? (
+                    <>
+                      <Image
+                        source={{ uri: attachment }}
+                        style={styles.attachImage}
+                        resizeMode="cover"
+                        accessibilityLabel={`Foto del carnet de ${selectedRecord.tratamiento_nombre}`}
+                      />
+                      <View style={{ flexDirection: 'row', gap: 12 }}>
+                        <TextButton label="Cambiar" onPress={() => handleAttach('library')} />
+                        <TextButton
+                          label="Quitar"
+                          color={colors.danger}
+                          onPress={() => removePhoto('adjunto', selectedRecord.id)}
+                        />
+                      </View>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={[t.small, { color: colors.inkSoft }]}>
+                        Guarda la página del carnet de papel o la etiqueta de la vacuna. Queda solo en este teléfono.
+                      </Text>
+                      <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+                        {Platform.OS !== 'web' ? (
+                          <TextButton label="Tomar una foto" onPress={() => handleAttach('camera')} />
+                        ) : null}
+                        <TextButton label="Elegir de la galería" onPress={() => handleAttach('library')} />
+                      </View>
+                    </>
+                  )}
+                  {attachNote ? <ErrorBox message={attachNote} /> : null}
+                </View>
+              ) : null}
               {canAddToCalendar ? (
                 <View style={{ gap: 10, paddingTop: 6 }}>
                   <PrimaryButton
@@ -736,6 +945,22 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
 }
 
 const styles = StyleSheet.create({
+  memoryCard: {
+    backgroundColor: colors.mint,
+    borderRadius: radii.tile,
+    padding: 16,
+    gap: 4,
+  },
+  attach: {
+    gap: 8,
+    paddingTop: 4,
+  },
+  attachImage: {
+    width: '100%',
+    height: 200,
+    borderRadius: radii.tile,
+    backgroundColor: colors.mint,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.ground,

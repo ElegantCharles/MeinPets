@@ -17,6 +17,7 @@ import AppNavigator from './src/navigation/AppNavigator';
 import { goToSessionExpired, navigationRef } from './src/navigation/ref';
 import { OfflineBanner, ToastProvider, useToast } from './src/components';
 import { onSessionExpired } from './src/services/session';
+import { onReminderOpened } from './src/services/reminders';
 import { useOnline } from './src/services/network';
 import { colors } from './src/theme';
 
@@ -27,6 +28,14 @@ function Shell() {
   const wasOffline = useRef(false);
 
   useEffect(() => onSessionExpired(goToSessionExpired), []);
+
+  useEffect(
+    () =>
+      onReminderOpened((petId) => {
+        if (navigationRef.isReady()) navigationRef.navigate('PetDetail', { petId });
+      }),
+    []
+  );
 
   useEffect(() => {
     if (!online) {

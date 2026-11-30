@@ -5,7 +5,7 @@ import { parse } from '../lib/validation';
 
 const router = Router();
 
-const CATEGORIES = ['veterinaria', 'urgencia_24h', 'pet_shop', 'farmacia_veterinaria'] as const;
+const CATEGORIES = ['veterinaria', 'laboratorio', 'peluqueria', 'pet_shop'] as const;
 const MAX_LOCATIONS = 1000;
 const MAX_RADIUS_M = 50000;
 const MAP_CACHE = 'public, max-age=60';

@@ -11,9 +11,9 @@
     },
     "android": {
       "package": "cl.meinpets.app",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#0B6B63",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -36,10 +36,35 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "MeinPets usa tu ubicación para mostrarte las clínicas y tiendas que tienes cerca."
+          "locationWhenInUsePermission": "MeinPets usa tu ubicación para mostrarte las veterinarias y tiendas que tienes cerca."
         }
       ],
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#0B6B63"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "resizeMode": "contain",
+          "backgroundColor": "#F1F5F2"
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "MeinPets usa tus fotos solo para la foto de tu mascota y la de su carnet.",
+          "cameraPermission": "MeinPets usa la cámara solo para la foto de tu mascota y la de su carnet.",
+          "microphonePermission": false
+        }
+      ]
     ]
   }
 }

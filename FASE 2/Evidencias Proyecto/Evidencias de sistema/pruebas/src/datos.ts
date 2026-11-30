@@ -1,6 +1,6 @@
 import { destino, type Punto } from './geodesia';
 
-export const CATEGORIAS = ['veterinaria', 'urgencia_24h', 'pet_shop', 'farmacia_veterinaria'] as const;
+export const CATEGORIAS = ['veterinaria', 'laboratorio', 'peluqueria', 'pet_shop'] as const;
 export type Categoria = (typeof CATEGORIAS)[number];
 
 export const PREFIJO = 'PRUEBA S12 - ';
@@ -40,18 +40,18 @@ function lugar(nombre: string, categoria: Categoria, lat: number, lng: number): 
 }
 
 export const LUGARES_CONOCIDOS: LugarDePrueba[] = [
-  lugar('Muelle Prat', 'urgencia_24h', -33.0378, -71.6262),
+  lugar('Muelle Prat', 'laboratorio', -33.0378, -71.6262),
   lugar('Plaza Victoria', 'veterinaria', -33.0453, -71.6213),
   lugar('Cerro Alegre', 'pet_shop', -33.0437, -71.6291),
-  lugar('Plaza O Higgins', 'farmacia_veterinaria', -33.0449, -71.6142),
+  lugar('Plaza O Higgins', 'peluqueria', -33.0449, -71.6142),
   lugar('Playa Ancha', 'pet_shop', -33.0282, -71.6502),
   lugar('Castillo Wulff', 'veterinaria', -33.0194, -71.5586),
-  lugar('Muelle Vergara', 'urgencia_24h', -33.0187, -71.5503),
+  lugar('Muelle Vergara', 'laboratorio', -33.0187, -71.5503),
   lugar('Reloj de Flores', 'pet_shop', -33.0233, -71.5518),
-  lugar('Plaza Vergara', 'farmacia_veterinaria', -33.0245, -71.5522),
+  lugar('Plaza Vergara', 'peluqueria', -33.0245, -71.5522),
   lugar('Playa Amarilla Concon', 'veterinaria', -32.9298, -71.5232),
-  lugar('Plaza de Armas Quilpue', 'urgencia_24h', -33.0475, -71.4428),
-  lugar('Plaza de Villa Alemana', 'farmacia_veterinaria', -33.0425, -71.3737),
+  lugar('Plaza de Armas Quilpue', 'laboratorio', -33.0475, -71.4428),
+  lugar('Plaza de Villa Alemana', 'peluqueria', -33.0425, -71.3737),
 ];
 
 export const CINCO_LUGARES_CONOCIDOS: LugarDePrueba[] = [

@@ -33,7 +33,7 @@ beforeAll(async () => {
     await cliente.query(
       `INSERT INTO establecimientos (nombre, categoria, direccion, ubicacion)
        SELECT 'PRUEBA S12 - rendimiento ' || n,
-              (ARRAY['veterinaria', 'urgencia_24h', 'pet_shop', 'farmacia_veterinaria'])[1 + n % 4],
+              (ARRAY['veterinaria', 'laboratorio', 'peluqueria', 'pet_shop'])[1 + n % 4],
               'Referencia ' || n,
               ST_SetSRID(ST_MakePoint(-71.75 + random() * 0.9, -33.25 + random() * 0.75), 4326)
        FROM generate_series(1, $1::int) AS n`,

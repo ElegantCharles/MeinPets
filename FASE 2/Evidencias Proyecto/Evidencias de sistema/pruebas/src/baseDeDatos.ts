@@ -5,7 +5,7 @@ import type { LugarDePrueba } from './datos';
 export const bd = new Pool({ ...conexion, database: NOMBRE_BD, max: 2 });
 
 export async function vaciarLugares(): Promise<void> {
-  await bd.query('TRUNCATE establecimientos RESTART IDENTITY');
+  await bd.query('TRUNCATE establecimientos RESTART IDENTITY CASCADE');
 }
 
 export async function insertarLugares(lugares: LugarDePrueba[]): Promise<void> {

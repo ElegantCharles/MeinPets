@@ -96,15 +96,15 @@ export const categoryStyle: Record<CategoryKey, { bg: string; fg: string }> = {
 
 export type PlaceCategoryKey =
   | 'veterinaria'
-  | 'urgencia_24h'
-  | 'pet_shop'
-  | 'farmacia_veterinaria';
+  | 'laboratorio'
+  | 'peluqueria'
+  | 'pet_shop';
 
 export const placeStyle: Record<PlaceCategoryKey, { bg: string; fg: string; stroke: string }> = {
   veterinaria: { bg: colors.teal, fg: colors.onTeal, stroke: colors.onTeal },
-  urgencia_24h: { bg: colors.danger, fg: colors.onTeal, stroke: colors.onTeal },
+  laboratorio: { bg: colors.tealDeep, fg: colors.onTeal, stroke: colors.onTeal },
+  peluqueria: { bg: colors.ballInk, fg: colors.onTeal, stroke: colors.onTeal },
   pet_shop: { bg: colors.inkLabel, fg: colors.onTeal, stroke: colors.onTeal },
-  farmacia_veterinaria: { bg: colors.tealPressed, fg: colors.onTeal, stroke: colors.onTeal },
 };
 
 export const openNow = '#1E9A62';
@@ -124,10 +124,9 @@ export const mapTint = {
 
 export const pinHalo = {
   veterinaria: 'rgba(11,107,99,0.20)',
-  urgencia: 'rgba(179,38,30,0.20)',
-  urgenciaIdle: 'rgba(179,38,30,0.16)',
+  laboratorio: 'rgba(7,70,63,0.20)',
+  peluqueria: 'rgba(46,63,16,0.20)',
   tienda: 'rgba(63,89,87,0.20)',
-  farmacia: 'rgba(9,90,83,0.20)',
 } as const;
 
 export const sheetShadow = {

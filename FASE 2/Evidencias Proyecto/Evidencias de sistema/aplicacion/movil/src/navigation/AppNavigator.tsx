@@ -12,6 +12,31 @@ import TreatmentFormScreen from '../screens/TreatmentFormScreen';
 import CalendarScreen from '../screens/CalendarScreen';
 import MapScreen from '../screens/MapScreen';
 import AccountScreen from '../screens/AccountScreen';
+import ChangePasswordScreen from '../screens/ChangePasswordScreen';
+import DeleteAccountScreen from '../screens/DeleteAccountScreen';
+import LegalScreen from '../screens/LegalScreen';
+import WelcomeScreen from '../screens/WelcomeScreen';
+import HowToStartScreen from '../screens/HowToStartScreen';
+import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
+import RemindersScreen from '../screens/RemindersScreen';
+import HelpScreen from '../screens/HelpScreen';
+import ContactScreen from '../screens/ContactScreen';
+import AboutScreen from '../screens/AboutScreen';
+import PermissionsScreen from '../screens/PermissionsScreen';
+import SurveyScreen from '../screens/SurveyScreen';
+import ReportPlaceScreen from '../screens/ReportPlaceScreen';
+import EditProfileScreen from '../screens/EditProfileScreen';
+import FamilyScreen from '../screens/FamilyScreen';
+import PetDataScreen from '../screens/PetDataScreen';
+import WeightsScreen from '../screens/WeightsScreen';
+import CarnetScreen from '../screens/CarnetScreen';
+import TreatmentInfoScreen from '../screens/TreatmentInfoScreen';
+import AchievementsScreen from '../screens/AchievementsScreen';
+import InboxScreen from '../screens/InboxScreen';
+import TipsScreen from '../screens/TipsScreen';
+import TipScreen from '../screens/TipScreen';
+import SuggestPlaceScreen from '../screens/SuggestPlaceScreen';
+import DoseSavedScreen from '../screens/DoseSavedScreen';
 import { BottomNav } from '../components';
 import { colors } from '../theme';
 
@@ -52,6 +77,31 @@ export default function AppNavigator() {
       <Stack.Screen name="PetForm" component={PetFormScreen} />
       <Stack.Screen name="PetDetail" component={PetDetailScreen} />
       <Stack.Screen name="TreatmentForm" component={TreatmentFormScreen} />
+      <Stack.Screen name="ChangePassword" component={ChangePasswordScreen} />
+      <Stack.Screen name="DeleteAccount" component={DeleteAccountScreen} />
+      <Stack.Screen name="Legal" component={LegalScreen} />
+      <Stack.Screen name="Welcome" component={WelcomeScreen} />
+      <Stack.Screen name="HowToStart" component={HowToStartScreen} />
+      <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
+      <Stack.Screen name="Reminders" component={RemindersScreen} />
+      <Stack.Screen name="Help" component={HelpScreen} />
+      <Stack.Screen name="Contact" component={ContactScreen} />
+      <Stack.Screen name="About" component={AboutScreen} />
+      <Stack.Screen name="Permissions" component={PermissionsScreen} />
+      <Stack.Screen name="Survey" component={SurveyScreen} />
+      <Stack.Screen name="ReportPlace" component={ReportPlaceScreen} />
+      <Stack.Screen name="EditProfile" component={EditProfileScreen} />
+      <Stack.Screen name="Family" component={FamilyScreen} />
+      <Stack.Screen name="PetData" component={PetDataScreen} />
+      <Stack.Screen name="Weights" component={WeightsScreen} />
+      <Stack.Screen name="Carnet" component={CarnetScreen} />
+      <Stack.Screen name="TreatmentInfo" component={TreatmentInfoScreen} />
+      <Stack.Screen name="Achievements" component={AchievementsScreen} />
+      <Stack.Screen name="Inbox" component={InboxScreen} />
+      <Stack.Screen name="Tips" component={TipsScreen} />
+      <Stack.Screen name="Tip" component={TipScreen} />
+      <Stack.Screen name="SuggestPlace" component={SuggestPlaceScreen} />
+      <Stack.Screen name="DoseSaved" component={DoseSavedScreen} />
     </Stack.Navigator>
   );
 }

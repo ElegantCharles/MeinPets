@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -14,13 +14,18 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { PetFormScreenProps } from '../navigation/types';
 import {
   Species,
+  addWeight,
   fetchSpeciesCatalog,
   fetchPetById,
   createPet,
+  parseKg,
   updatePet,
 } from '../services/pets';
+import { PhotoSource, pickPhoto, removePhoto, usePhoto } from '../services/photos';
 import {
+  Avatar,
   BottomSheet,
+  GhostButton,
   Chip,
   ErrorBox,
   IconCheck,
@@ -31,7 +36,7 @@ import {
   TextField,
   TopBar,
 } from '../components';
-import { colors, fonts, formatDateLong, parseIso, radii, toIso, type as t } from '../theme';
+import { colors, fonts, formatDateLong, parseIso, radii, toIso, todayIso, type as t } from '../theme';
 
 const BIRTH_PRESETS: { label: string; years: number; months: number }[] = [
   { label: 'Hace 3 meses', years: 0, months: 3 },
@@ -60,6 +65,11 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
   const [esterilizado, setEsterilizado] = useState(false);
   const [numeroChip, setNumeroChip] = useState('');
   const [fotoUrl, setFotoUrl] = useState('');
+  const [peso, setPeso] = useState('');
+  const [pesoInicial, setPesoInicial] = useState<number | null>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const photo = usePhoto('mascota', petId);
 
   const [breedSheetOpen, setBreedSheetOpen] = useState(false);
   const [customBirthOpen, setCustomBirthOpen] = useState(false);
@@ -68,6 +78,10 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
   const [loadingInitial, setLoadingInitial] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollView>(null);
+  useEffect(() => {
+    if (errorMessage) scrollRef.current?.scrollTo({ y: 0, animated: true });
+  }, [errorMessage]);
 
   useEffect(() => {
     let mounted = true;
@@ -88,6 +102,10 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
           setEsterilizado(Boolean(pet.esterilizado));
           setNumeroChip(pet.numero_chip || '');
           setFotoUrl(pet.foto_url || '');
+          if (pet.peso_kg) {
+            setPeso(String(pet.peso_kg).replace('.', ','));
+            setPesoInicial(pet.peso_kg);
+          }
           if (pet.numero_chip) {
             setMoreOpen(true);
           }
@@ -177,6 +195,12 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
       return;
     }
 
+    const kg = peso.trim() ? parseKg(peso) : null;
+    if (peso.trim() && kg === null) {
+      setErrorMessage('Escribe el peso en kilos, por ejemplo 27,5.');
+      return;
+    }
+
     setSaving(true);
     try {
       const payload = {
@@ -192,9 +216,11 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
 
       if (isEditing && petId) {
         await updatePet(petId, payload);
+        if (kg !== null && kg !== pesoInicial) await addWeight(petId, kg, todayIso());
         navigation.replace('PetDetail', { petId });
       } else {
         const created = await createPet(payload);
+        if (kg !== null) await addWeight(created.id, kg, todayIso());
         navigation.replace('PetDetail', { petId: created.id });
       }
     } catch (error) {
@@ -203,6 +229,20 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const choosePhoto = async (source: PhotoSource) => {
+    setPhotoOpen(false);
+    setPhotoNote(null);
+    if (!petId) return;
+    const result = await pickPhoto('mascota', petId, source);
+    if (result.status === 'denied') {
+      setPhotoNote(
+        result.canAskAgain
+          ? 'Necesitamos el permiso para elegir la foto. Toca de nuevo y acepta.'
+          : 'El permiso está desactivado. Actívalo en los ajustes del teléfono.'
+      );
     }
   };
 
@@ -245,11 +285,25 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
         <TopBar title={isEditing ? 'Editar mascota' : 'Registrar mascota'} onBack={goBack} />
 
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={styles.scrollContent}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
           {errorMessage ? <ErrorBox message={errorMessage} /> : null}
+
+          {isEditing ? (
+            <Pressable
+              onPress={() => setPhotoOpen(true)}
+              accessibilityRole="button"
+              accessibilityLabel={photo ? 'Cambiar la foto' : 'Agregar una foto'}
+              style={({ pressed }) => [styles.photoRow, pressed && { opacity: 0.85 }]}
+            >
+              <Avatar name={nombre || '?'} size={72} uri={photo} />
+              <Text style={[t.bodySemi, { color: colors.teal }]}>{photo ? 'Cambiar foto' : 'Agregar foto'}</Text>
+            </Pressable>
+          ) : null}
+          {photoNote ? <ErrorBox message={photoNote} /> : null}
 
           <TextField
             label="Nombre"
@@ -355,6 +409,15 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
             </View>
           </View>
 
+          <TextField
+            label="Peso en kilos (opcional)"
+            placeholder="Ej. 27,5"
+            value={peso}
+            onChangeText={setPeso}
+            editable={!saving}
+            keyboardType="decimal-pad"
+          />
+
           {/* Microchip */}
           {moreOpen ? (
             <TextField
@@ -389,6 +452,26 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
           />
         </View>
       </View>
+
+      <BottomSheet visible={photoOpen} onClose={() => setPhotoOpen(false)} title={`Foto de ${nombre || 'tu mascota'}`}>
+        <View style={{ gap: 10, paddingTop: 4 }}>
+          {Platform.OS !== 'web' ? (
+            <PrimaryButton label="Tomar una foto" onPress={() => choosePhoto('camera')} />
+          ) : null}
+          <GhostButton label="Elegir de la galería" onPress={() => choosePhoto('library')} />
+          {photo ? (
+            <GhostButton
+              label="Quitar la foto"
+              tone="danger"
+              onPress={async () => {
+                setPhotoOpen(false);
+                if (petId) await removePhoto('mascota', petId);
+              }}
+            />
+          ) : null}
+          <Text style={[t.small, { color: colors.inkSoft }]}>La foto se guarda solo en este teléfono.</Text>
+        </View>
+      </BottomSheet>
 
       {/* Hoja: elegir raza */}
       <BottomSheet
@@ -425,6 +508,11 @@ export default function PetFormScreen({ navigation, route }: PetFormScreenProps)
 }
 
 const styles = StyleSheet.create({
+  photoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.ground,

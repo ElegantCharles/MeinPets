@@ -12,12 +12,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LoginScreenProps } from '../navigation/types';
 import { loginRequest, getSession, fetchProfileRequest, clearSession } from '../services/auth';
 import { isAuthError } from '../services/http';
+import { hasSeenWelcome } from '../services/onboarding';
 import {
   Chispa,
   ErrorBox,
   IconMapPin,
-  IconPaw,
   LinkRow,
+  Logo,
   PrimaryButton,
   TextButton,
   TextField,
@@ -51,6 +52,9 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
             navigation.replace('Tabs');
             return;
           }
+        } else if (!(await hasSeenWelcome()) && mounted) {
+          navigation.replace('Welcome');
+          return;
         }
       } catch {
         await clearSession();
@@ -117,12 +121,8 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
       >
         <View style={styles.column}>
           <View style={[styles.hero, { paddingTop: insets.top + 40 }]}>
-            <View
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
-              style={styles.brandMark}
-            >
-              <IconPaw size={38} color={colors.ink} />
+            <View style={styles.brandMark}>
+              <Logo size={84} />
             </View>
             <Text accessibilityRole="header" style={[t.petName, { color: colors.onTeal }]}>
               MeinPets
@@ -158,6 +158,12 @@ export default function LoginScreen({ navigation }: LoginScreenProps) {
               />
 
               <PrimaryButton label="Iniciar sesión" onPress={handleLogin} loading={loading} />
+              <TextButton
+                label="Olvidé mi contraseña"
+                onPress={() => navigation.navigate('ForgotPassword', { email: email.trim().toLowerCase() })}
+                disabled={loading}
+                style={{ alignSelf: 'center', marginTop: -8 }}
+              />
             </View>
 
             <TextButton
@@ -209,16 +215,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   brandMark: {
-    width: 72,
-    height: 72,
-    marginBottom: 12,
-    backgroundColor: colors.ball,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderTopLeftRadius: 36,
-    borderTopRightRadius: 32,
-    borderBottomRightRadius: 36,
-    borderBottomLeftRadius: 33,
+    marginLeft: -10,
+    marginBottom: 4,
   },
   body: {
     marginTop: -40,

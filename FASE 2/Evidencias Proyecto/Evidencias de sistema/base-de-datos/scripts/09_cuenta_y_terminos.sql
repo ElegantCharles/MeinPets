@@ -1,0 +1,5 @@
+SET client_encoding = 'UTF8';
+
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS terminos_version VARCHAR(20);
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS terminos_aceptados_en TIMESTAMP WITH TIME ZONE;
+ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS password_cambiada_en TIMESTAMP WITH TIME ZONE;

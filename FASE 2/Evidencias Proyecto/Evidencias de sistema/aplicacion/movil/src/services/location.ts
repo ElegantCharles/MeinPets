@@ -4,7 +4,17 @@ import { MAP_CONFIG } from '../config/map';
 export type UserLocationResult =
   | { status: 'ok'; latitude: number; longitude: number }
   | { status: 'denied'; canAskAgain: boolean }
+  | { status: 'off' }
   | { status: 'unavailable' };
+
+export async function turnOnLocation(): Promise<boolean> {
+  try {
+    await Location.enableNetworkProviderAsync();
+    return await Location.hasServicesEnabledAsync();
+  } catch {
+    return false;
+  }
+}
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -30,6 +40,9 @@ export async function getUserLocation(): Promise<UserLocationResult> {
     }
     if (!permission.granted) {
       return { status: 'denied', canAskAgain: permission.canAskAgain };
+    }
+    if (!(await Location.hasServicesEnabledAsync().catch(() => true))) {
+      return { status: 'off' };
     }
     const position = await withTimeout(
       Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),

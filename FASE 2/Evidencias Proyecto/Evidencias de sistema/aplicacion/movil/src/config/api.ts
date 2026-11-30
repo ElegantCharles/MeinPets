@@ -10,6 +10,15 @@ export const API_CONFIG = {
       LOGIN: '/auth/login',
       REGISTER: '/auth/register',
       ME: '/auth/me',
+      PASSWORD: '/auth/password',
+      FORGOT: '/auth/forgot',
+      RESET: '/auth/reset',
+    },
+    FEEDBACK: '/feedback',
+    INVITATIONS: {
+      LIST: '/invitations',
+      ACCEPT: (id: string | number) => `/invitations/${id}/accept`,
+      REJECT: (id: string | number) => `/invitations/${id}/reject`,
     },
     SPECIES: {
       LIST: '/species',
@@ -19,6 +28,12 @@ export const API_CONFIG = {
       LIST: '/pets',
       DETAIL: (id: string | number) => `/pets/${id}`,
       TUTORS: (id: string | number) => `/pets/${id}/tutors`,
+      TUTOR: (id: string | number, userId: string | number) => `/pets/${id}/tutors/${userId}`,
+      ARCHIVE: (id: string | number) => `/pets/${id}/archive`,
+      WEIGHTS: (id: string | number) => `/pets/${id}/weights`,
+      WEIGHT: (id: string | number, weightId: string | number) => `/pets/${id}/weights/${weightId}`,
+      INVITATIONS: (id: string | number) => `/pets/${id}/invitations`,
+      INVITATION: (id: string | number, invitationId: string | number) => `/pets/${id}/invitations/${invitationId}`,
       TREATMENTS: (petId: string | number) => `/pets/${petId}/treatments`,
       TREATMENT_DETAIL: (petId: string | number, recordId: string | number) =>
         `/pets/${petId}/treatments/${recordId}`,

@@ -8,6 +8,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -30,7 +31,9 @@ import {
   placeCategoryInfo,
   walkingMinutes,
 } from '../services/places';
-import { getUserLocation } from '../services/location';
+import { getUserLocation, turnOnLocation } from '../services/location';
+import { useSavedPlaces } from '../services/savedPlaces';
+import { markVisited } from '../services/tour';
 import { isConnectionError } from '../services/http';
 import { useOnline, useOnReconnect } from '../services/network';
 import { peekSession } from '../services/session';
@@ -47,10 +50,11 @@ import {
   ErrorBox,
   GhostButton,
   IconBag,
+  IconAlert,
+  IconBookmark,
   IconButton,
-  IconClock,
-  IconCross,
   IconFilter,
+  IconFlask,
   IconGrid,
   IconList,
   IconLocate,
@@ -58,6 +62,7 @@ import {
   IconNavigation,
   IconPaw,
   IconPhone,
+  IconScissors,
   IconSearch,
   MapCamera,
   MapCanvas,
@@ -67,6 +72,7 @@ import {
   StateView,
   TextButton,
   TopBar,
+  TourTip,
 } from '../components';
 import { MapFilterSheet } from '../components/map/MapFilterSheet';
 import { MapSearch } from '../components/map/MapSearch';
@@ -87,19 +93,41 @@ const NEAR_KM = 3;
 const CARD_GAP = 12;
 const SIDE = 16;
 const SHEET_BODY = 172;
+const URGENT_COUNT = 4;
+
+function sharePlace(place: Place) {
+  const lines = [
+    place.nombre,
+    `${placeCategoryInfo(place.categoria).label} · ${place.direccion}`,
+    place.telefono ? `Teléfono: ${place.telefono}` : null,
+    googleMapsPlaceUrl(place),
+  ].filter(Boolean);
+  Share.share({ message: lines.join('\n'), title: place.nombre }).catch(() => undefined);
+}
+
+function googleMapsPlaceUrl(place: Place): string {
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place.nombre} ${place.direccion}`)}`;
+}
 
 const PIN_BY_CATEGORY: Record<PlaceCategory, MapMarker['pin']> = {
   veterinaria: 'veterinaria',
-  urgencia_24h: 'urgencia',
+  laboratorio: 'laboratorio',
+  peluqueria: 'peluqueria',
   pet_shop: 'tienda',
-  farmacia_veterinaria: 'farmacia',
 };
 
 const FILTER_ICONS: Record<PlaceCategory, { icon: (color: string) => React.ReactNode; color: string }> = {
   veterinaria: { icon: (c) => <IconPaw size={18} color={c} />, color: colors.teal },
-  urgencia_24h: { icon: (c) => <IconClock size={18} color={c} />, color: colors.danger },
+  laboratorio: { icon: (c) => <IconFlask size={18} color={c} />, color: colors.tealDeep },
+  peluqueria: { icon: (c) => <IconScissors size={18} color={c} />, color: colors.ballInk },
   pet_shop: { icon: (c) => <IconBag size={18} color={c} />, color: colors.inkLabel },
-  farmacia_veterinaria: { icon: (c) => <IconCross size={18} color={c} />, color: colors.tealPressed },
+};
+
+const GLYPHS: Record<PlaceCategory, (color: string) => React.ReactNode> = {
+  veterinaria: (c) => <IconPaw size={28} color={c} />,
+  laboratorio: (c) => <IconFlask size={26} color={c} />,
+  peluqueria: (c) => <IconScissors size={26} color={c} />,
+  pet_shop: (c) => <IconBag size={26} color={c} />,
 };
 
 function boundsOf(points: MapPoint[]): Bounds {
@@ -128,15 +156,7 @@ function PlaceGlyph({ category }: { category: PlaceCategory }) {
   const style = placeStyle[category];
   return (
     <View style={[styles.glyph, { backgroundColor: style.bg }]}>
-      {category === 'urgencia_24h' ? (
-        <Text style={[t.distance, { color: style.fg }]}>24</Text>
-      ) : category === 'pet_shop' ? (
-        <IconBag size={26} color={style.fg} />
-      ) : category === 'farmacia_veterinaria' ? (
-        <IconCross size={28} color={style.fg} />
-      ) : (
-        <IconPaw size={28} color={style.fg} />
-      )}
+      {GLYPHS[category](style.fg)}
     </View>
   );
 }
@@ -259,7 +279,14 @@ export default function MapScreen({ navigation }: MapScreenProps) {
   const [userLocation, setUserLocation] = useState<MapPoint | null>(null);
   const [serverDistances, setServerDistances] = useState<Record<number, number>>({});
   const [locating, setLocating] = useState(false);
-  const [locationNote, setLocationNote] = useState<{ text: string; needsSettings: boolean } | null>(null);
+  const [locationNote, setLocationNote] = useState<{
+    text: string;
+    needsSettings: boolean;
+    gpsOff?: boolean;
+  } | null>(null);
+  const [onlySaved, setOnlySaved] = useState(false);
+  const [urgentOpen, setUrgentOpen] = useState(false);
+  const { saved, toggle: toggleSaved } = useSavedPlaces();
 
   const [headerHeight, setHeaderHeight] = useState(0);
   const [sheetHeight, setSheetHeight] = useState(0);
@@ -298,6 +325,7 @@ export default function MapScreen({ navigation }: MapScreenProps) {
 
   useEffect(() => {
     loadPlaces();
+    markVisited('mapa');
   }, [loadPlaces]);
 
   useOnReconnect(loadPlaces);
@@ -317,12 +345,13 @@ export default function MapScreen({ navigation }: MapScreenProps) {
       km: kmFor(place),
       inRegion: isInRegion(place),
     }));
-    return applyFilters(withKm, filters).sort((a, b) => {
+    const filtered = applyFilters(withKm, filters).filter((item) => !onlySaved || saved.includes(item.place.id));
+    return filtered.sort((a, b) => {
       if (a.km !== null && b.km !== null) return a.km - b.km;
       if (a.inRegion !== b.inRegion) return a.inRegion ? -1 : 1;
       return a.place.nombre.localeCompare(b.place.nombre);
     });
-  }, [places, kmFor, filters]);
+  }, [places, kmFor, filters, onlySaved, saved]);
 
   const visible = useMemo(() => carousel.map((item) => item.place), [carousel]);
 
@@ -347,7 +376,6 @@ export default function MapScreen({ navigation }: MapScreenProps) {
         latitude: place.latitud,
         longitude: place.longitud,
         pin: PIN_BY_CATEGORY[place.categoria],
-        alert: place.categoria === 'urgencia_24h',
       })),
     [visible]
   );
@@ -460,11 +488,39 @@ export default function MapScreen({ navigation }: MapScreenProps) {
       return;
     }
 
+    if (result.status === 'off') {
+      setLocationNote({
+        text: 'La ubicación del teléfono está apagada. Enciéndela para ver lugares cerca de ti.',
+        needsSettings: false,
+        gpsOff: true,
+      });
+      return;
+    }
+
     setLocationNote({
       text: 'No pudimos obtener tu ubicación. Revisa que el GPS esté encendido e intenta de nuevo.',
       needsSettings: false,
     });
   };
+
+  const handleTurnOn = async () => {
+    if (await turnOnLocation()) handleLocate();
+  };
+
+  const urgentPlaces = useMemo(() => {
+    const vets = places
+      .filter((place) => place.categoria === 'veterinaria' && isInRegion(place))
+      .map((place) => ({ place, km: kmFor(place), always: openStatus(place.horario)?.text === 'Abierto 24 h' }));
+    return vets
+      .sort((a, b) => {
+        if (a.always !== b.always) return a.always ? -1 : 1;
+        if (a.km !== null && b.km !== null) return a.km - b.km;
+        if (Boolean(a.place.telefono) !== Boolean(b.place.telefono)) return a.place.telefono ? -1 : 1;
+        return a.place.nombre.localeCompare(b.place.nombre);
+      })
+      .slice(0, URGENT_COUNT);
+  }, [places, kmFor]);
+  const hasAllDay = urgentPlaces.some((item) => item.always);
 
   const retryMap = () => {
     setMapFailed(false);
@@ -475,7 +531,7 @@ export default function MapScreen({ navigation }: MapScreenProps) {
     if (place.telefono) Linking.openURL(`tel:${place.telefono.replace(/[^\d+]/g, '')}`);
   };
 
-  const filtering = filters.category !== 'all' || extraFilterCount(filters) > 0;
+  const filtering = filters.category !== 'all' || extraFilterCount(filters) > 0 || onlySaved;
   const noPlaces = !loading && !loadError && places.length === 0;
   const noRegionMatches =
     !loading && !loadError && places.length > 0 && visibleInRegion.length === 0;
@@ -532,6 +588,9 @@ export default function MapScreen({ navigation }: MapScreenProps) {
             ring
             right={
               <View style={styles.headerActions}>
+                <IconButton label="Urgencia: veterinarias más cercanas" onPress={() => setUrgentOpen(true)} ring>
+                  <IconAlert color={colors.danger} />
+                </IconButton>
                 <IconButton label="Buscar un lugar o una comuna" onPress={() => setSearchOpen(true)} ring>
                   <IconSearch color={colors.ink} />
                 </IconButton>
@@ -555,9 +614,18 @@ export default function MapScreen({ navigation }: MapScreenProps) {
           >
             <Chip
               label="Todos"
-              selected={filters.category === 'all'}
-              onPress={() => setFilters({ ...filters, category: 'all' })}
+              selected={filters.category === 'all' && !onlySaved}
+              onPress={() => {
+                setOnlySaved(false);
+                setFilters({ ...filters, category: 'all' });
+              }}
               icon={(c) => <IconGrid size={18} color={c} />}
+            />
+            <Chip
+              label="Mis lugares"
+              selected={onlySaved}
+              onPress={() => setOnlySaved((value) => !value)}
+              icon={(c) => <IconBookmark size={18} color={c} filled={onlySaved} />}
             />
             {PLACE_CATEGORIES.map((item) => (
               <Chip
@@ -617,18 +685,32 @@ export default function MapScreen({ navigation }: MapScreenProps) {
                   <Text style={[t.rowTitle, { color: colors.ink }]}>
                     {!filtering
                       ? 'Aún no hay lugares en la región'
-                      : 'Sin lugares con estos filtros en la región'}
+                      : onlySaved && saved.length === 0
+                        ? 'Guarda tus lugares'
+                        : filters.category === 'laboratorio'
+                        ? 'Aún no hay laboratorios en el mapa'
+                        : 'Sin lugares con estos filtros en la región'}
                   </Text>
                   <Text style={[t.small, { color: colors.inkSoft }]}>
                     {!filtering
                       ? 'Estamos cargando los de la Región de Valparaíso.'
-                      : 'Prueba con otro tipo o quita los filtros.'}
+                      : onlySaved && saved.length === 0
+                        ? 'Toca un lugar y luego «Guardar» para tenerlo siempre a mano.'
+                        : filters.category === 'laboratorio'
+                        ? 'Pregunta en tu veterinaria dónde hacen exámenes.'
+                        : 'Prueba con otro tipo o quita los filtros.'}
                   </Text>
                 </View>
                 {!filtering ? (
                   <TextButton label="Actualizar" onPress={loadPlaces} />
                 ) : (
-                  <TextButton label="Quitar filtros" onPress={() => setFilters(DEFAULT_FILTERS)} />
+                  <TextButton
+                    label={onlySaved && saved.length === 0 ? 'Ver todos' : 'Quitar filtros'}
+                    onPress={() => {
+                      setOnlySaved(false);
+                      setFilters(DEFAULT_FILTERS);
+                    }}
+                  />
                 )}
               </View>
             ) : null}
@@ -638,6 +720,18 @@ export default function MapScreen({ navigation }: MapScreenProps) {
                 <ErrorBox message={locationNote.text} />
                 {locationNote.needsSettings ? (
                   <TextButton label="Abrir ajustes" onPress={() => Linking.openSettings()} />
+                ) : null}
+                {locationNote.gpsOff ? (
+                  <View style={styles.noteActions}>
+                    {!isWeb ? <TextButton label="Encender ubicación" onPress={handleTurnOn} /> : null}
+                    <TextButton
+                      label="Elegir mi zona a mano"
+                      onPress={() => {
+                        setLocationNote(null);
+                        setSearchOpen(true);
+                      }}
+                    />
+                  </View>
                 ) : null}
               </View>
             ) : null}
@@ -733,12 +827,13 @@ export default function MapScreen({ navigation }: MapScreenProps) {
               contentContainerStyle={[styles.listContent, { paddingBottom: sheetBottom + 72 }]}
               ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
               ListHeaderComponent={
-                carousel.length > 0 ? (
-                  <Text style={[t.small, { color: colors.inkSoft, marginBottom: 8 }]}>
+                <View style={styles.listHead}>
+                  <Text style={[t.small, { color: colors.inkSoft, flex: 1 }]}>
                     {carousel.length === 1 ? '1 lugar' : `${carousel.length} lugares`}
-                    {userLocation ? ' · de más cerca a más lejos' : ''}
+                    {userLocation && carousel.length > 0 ? ' · de más cerca a más lejos' : ''}
                   </Text>
-                ) : null
+                  <TextButton label="¿Falta un lugar?" onPress={() => navigation.navigate('SuggestPlace')} />
+                </View>
               }
               ListEmptyComponent={
                 loading ? null : filtering ? (
@@ -748,7 +843,10 @@ export default function MapScreen({ navigation }: MapScreenProps) {
                     title="No hay lugares con estos filtros"
                     message="Prueba con más distancia o quita un filtro."
                     actionLabel="Quitar filtros"
-                    onAction={() => setFilters(DEFAULT_FILTERS)}
+                    onAction={() => {
+                      setOnlySaved(false);
+                      setFilters(DEFAULT_FILTERS);
+                    }}
                     style={{ paddingTop: 24 }}
                   />
                 ) : (
@@ -788,6 +886,8 @@ export default function MapScreen({ navigation }: MapScreenProps) {
         ) : null}
       </View>
 
+      <TourTip tab="Map" bottom={140} />
+
       <MapFilterSheet
         visible={filterOpen}
         onClose={() => setFilterOpen(false)}
@@ -824,14 +924,110 @@ export default function MapScreen({ navigation }: MapScreenProps) {
                 style={{ height: 52, borderRadius: radii.button }}
               />
             ) : null}
+            <GhostButton
+              label={saved.includes(shownPlace.id) ? 'Guardado en tus lugares' : 'Guardar'}
+              onPress={() => toggleSaved(shownPlace.id)}
+              style={{ height: 52, borderRadius: radii.button }}
+            />
+            <View style={styles.noteActions}>
+              <TextButton
+                label="Reseñas en Google Maps"
+                onPress={() => Linking.openURL(googleMapsPlaceUrl(shownPlace))}
+              />
+              <TextButton label="Compartir" onPress={() => sharePlace(shownPlace)} />
+              <TextButton
+                label="Reportar un problema"
+                color={colors.inkSoft}
+                onPress={() => {
+                  setDetailId(null);
+                  navigation.navigate('ReportPlace', {
+                    placeId: shownPlace.id,
+                    name: shownPlace.nombre,
+                    address: shownPlace.direccion,
+                  });
+                }}
+              />
+            </View>
           </View>
         ) : null}
+      </BottomSheet>
+
+      <BottomSheet visible={urgentOpen} onClose={() => setUrgentOpen(false)} title="Urgencia">
+        <View style={{ gap: 12, paddingTop: 4 }}>
+          <Text style={[t.body, { color: colors.ink }]}>
+            {hasAllDay
+              ? 'Estas atienden las 24 horas. Si es grave, llama antes de salir para que te esperen.'
+              : 'Aún no hay urgencias 24 h en el mapa. Llama antes de salir: estas son las veterinarias más cercanas.'}
+          </Text>
+          {!userLocation ? (
+            <TextButton
+              label="Usar mi ubicación para ordenarlas"
+              onPress={() => {
+                setUrgentOpen(false);
+                handleLocate();
+              }}
+            />
+          ) : null}
+          <View style={styles.urgentList}>
+            {urgentPlaces.map(({ place, km }, index) => (
+              <View key={place.id} style={[styles.urgentRow, index > 0 && styles.urgentDivider]}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text numberOfLines={1} style={[t.rowTitle, { color: colors.ink }]}>
+                    {place.nombre}
+                  </Text>
+                  <Text numberOfLines={1} style={[t.small, { color: colors.inkSoft }]}>
+                    {km !== null ? `${formatDistance(km)} · ` : ''}
+                    {place.telefono ?? 'Sin teléfono registrado'}
+                  </Text>
+                </View>
+                {place.telefono && !isWeb ? (
+                  <IconButton label={`Llamar a ${place.nombre}`} onPress={() => callPlace(place)} ring>
+                    <IconPhone color={colors.danger} />
+                  </IconButton>
+                ) : null}
+                <IconButton
+                  label={`Cómo llegar a ${place.nombre}`}
+                  onPress={() => Linking.openURL(googleMapsDirectionsUrl(place))}
+                  ring
+                >
+                  <IconNavigation color={colors.teal} />
+                </IconButton>
+              </View>
+            ))}
+          </View>
+        </View>
       </BottomSheet>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  listHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  noteActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  urgentList: {
+    backgroundColor: colors.ground,
+    borderRadius: radii.row,
+    paddingHorizontal: 12,
+  },
+  urgentRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+  },
+  urgentDivider: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.divider,
+  },
   screen: {
     flex: 1,
     backgroundColor: colors.ground,

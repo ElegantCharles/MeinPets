@@ -67,10 +67,10 @@ describe('Filtro por categoría', () => {
   it('CP-S12-CAT-005 una categoría sin lugares dentro del radio responde 200 con la lista vacía', async () => {
     const radio = 1000;
     const hayDentro = LUGARES.some(
-      (lugar) => lugar.categoria === 'farmacia_veterinaria' && vincenty(ORIGEN, lugar) <= radio
+      (lugar) => lugar.categoria === 'peluqueria' && vincenty(ORIGEN, lugar) <= radio
     );
 
-    const respuesta = await pedir(servidor, { ...punto, radio, categoria: 'farmacia_veterinaria' });
+    const respuesta = await pedir(servidor, { ...punto, radio, categoria: 'peluqueria' });
 
     expect(hayDentro).toBe(false);
     expect(respuesta.estado).toBe(200);

@@ -6,12 +6,11 @@ export interface MapPoint {
   longitude: number;
 }
 
-export type PinKey = 'veterinaria' | 'urgencia' | 'tienda' | 'farmacia';
+export type PinKey = 'veterinaria' | 'laboratorio' | 'peluqueria' | 'tienda';
 
 export interface MapMarker extends MapPoint {
   id: number;
   pin: PinKey;
-  alert: boolean;
 }
 
 export type MapCamera =
@@ -42,7 +41,6 @@ export const PLACES_PIN_LAYER = 'places-pin';
 export const PIN_OFFSET_Y = 14;
 export const PIN_SELECTED_SCALE = 1.27;
 const HALO_SELECTED_RADIUS = 28;
-const HALO_ALERT_RADIUS = 30;
 
 const SELECTED: ExpressionSpecification = ['==', ['get', 'selected'], 1];
 
@@ -104,7 +102,7 @@ export function markersToGeoJson(
     type: 'FeatureCollection',
     features: markers.map((marker) => {
       const selected = marker.id === selectedId;
-      const halo = selected ? pinHalo[marker.pin] : marker.alert ? pinHalo.urgenciaIdle : '';
+      const halo = selected ? pinHalo[marker.pin] : '';
       return {
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [marker.longitude, marker.latitude] },
@@ -114,7 +112,7 @@ export function markersToGeoJson(
           selected: selected ? 1 : 0,
           sort: selected ? 1 : 0,
           halo,
-          haloRadius: selected ? HALO_SELECTED_RADIUS : HALO_ALERT_RADIUS,
+          haloRadius: HALO_SELECTED_RADIUS,
         },
       };
     }),

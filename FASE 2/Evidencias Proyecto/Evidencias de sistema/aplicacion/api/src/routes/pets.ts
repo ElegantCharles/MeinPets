@@ -51,6 +51,9 @@ const PET_COLUMNS = `
   m.id, m.nombre, m.especie_id, e.nombre AS especie_nombre,
   m.raza_id, r.nombre AS raza_nombre, m.fecha_nacimiento, m.sexo,
   m.esterilizado, m.numero_chip, m.foto_url, um.es_tutor_principal,
+  m.archivada_en,
+  (SELECT p.peso_kg::float8 FROM pesos_mascota p WHERE p.mascota_id = m.id ORDER BY p.fecha DESC, p.id DESC LIMIT 1) AS peso_kg,
+  (SELECT p.fecha FROM pesos_mascota p WHERE p.mascota_id = m.id ORDER BY p.fecha DESC, p.id DESC LIMIT 1) AS peso_fecha,
   m.created_at, m.updated_at`;
 
 const PET_FROM = `
@@ -205,6 +208,91 @@ router.post('/pets/:id/tutors', async (req, res) => {
   );
 
   res.status(201).json({ pet: await findPet(id, req.userId) });
+});
+
+const tutorId = positiveInt('Identificador de cotutor inválido');
+
+router.delete('/pets/:id/tutors/:userId', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  const target = parse(tutorId, req.params.userId);
+  const access = await requirePetAccess(id, req.userId);
+  const leaving = target === req.userId;
+
+  if (leaving && access.es_tutor_principal) {
+    throw new HttpError(400, 'Eres el tutor principal. Para dejar esta mascota, elimínala');
+  }
+  if (!leaving && !access.es_tutor_principal) {
+    throw new HttpError(403, 'Solo el tutor principal puede quitar a otros cotutores');
+  }
+
+  const { rowCount } = await pool.query(
+    'DELETE FROM usuarios_mascotas WHERE mascota_id = $1 AND usuario_id = $2 AND es_tutor_principal = FALSE',
+    [id, target]
+  );
+  if (!rowCount) {
+    throw new HttpError(404, 'Esa persona no comparte esta mascota');
+  }
+
+  res.json(leaving ? { left: true } : { pet: await findPet(id, req.userId) });
+});
+
+const archiveBody = z.object({
+  archivada: z.boolean({ error: 'Indica si la mascota queda como recuerdo' }),
+});
+
+router.put('/pets/:id/archive', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  const { archivada } = parse(archiveBody, req.body);
+  await requirePrincipalTutor(id, req.userId);
+  await pool.query(
+    'UPDATE mascotas SET archivada_en = $2, updated_at = NOW() WHERE id = $1',
+    [id, archivada ? new Date().toISOString() : null]
+  );
+  res.json({ pet: await findPet(id, req.userId) });
+});
+
+const weightId = positiveInt('Identificador de peso inválido');
+const weightBody = z.object({
+  peso_kg: z.coerce
+    .number({ error: 'Escribe el peso en kilos, por ejemplo 27,5' })
+    .gt(0, 'El peso debe ser mayor que cero')
+    .lt(200, 'Revisa el peso: parece demasiado alto'),
+  fecha: isoDate('Indica la fecha del peso (YYYY-MM-DD)').refine(
+    (value) => value <= todayIso(),
+    'La fecha del peso no puede ser futura'
+  ),
+});
+
+router.get('/pets/:id/weights', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  await requirePetAccess(id, req.userId);
+  const { rows } = await pool.query(
+    'SELECT id, peso_kg::float8 AS peso_kg, fecha FROM pesos_mascota WHERE mascota_id = $1 ORDER BY fecha DESC, id DESC LIMIT 200',
+    [id]
+  );
+  res.json({ weights: rows });
+});
+
+router.post('/pets/:id/weights', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  await requirePetAccess(id, req.userId);
+  const { peso_kg, fecha } = parse(weightBody, req.body);
+  const { rows } = await pool.query(
+    'INSERT INTO pesos_mascota (mascota_id, peso_kg, fecha) VALUES ($1, $2, $3) RETURNING id, peso_kg::float8 AS peso_kg, fecha',
+    [id, Math.round(peso_kg * 100) / 100, fecha]
+  );
+  res.status(201).json({ weight: rows[0] });
+});
+
+router.delete('/pets/:id/weights/:weightId', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  const wid = parse(weightId, req.params.weightId);
+  await requirePetAccess(id, req.userId);
+  const { rowCount } = await pool.query('DELETE FROM pesos_mascota WHERE id = $1 AND mascota_id = $2', [wid, id]);
+  if (!rowCount) {
+    throw new HttpError(404, 'Ese registro de peso no existe');
+  }
+  res.status(204).end();
 });
 
 export default router;

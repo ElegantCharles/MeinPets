@@ -17,7 +17,7 @@ router.get('/calendar', requireAuth, async (req, res) => {
      JOIN historial_tratamientos ht ON ht.mascota_id = m.id
      JOIN catalogo_tratamientos ct ON ct.id = ht.tratamiento_id
      ${REMINDER_JOIN}
-     WHERE um.usuario_id = $1 AND ht.fecha_proximo_refuerzo IS NOT NULL
+     WHERE um.usuario_id = $1 AND m.archivada_en IS NULL AND ht.fecha_proximo_refuerzo IS NOT NULL
      ORDER BY ht.fecha_proximo_refuerzo, ht.id`,
     [req.userId]
   );
