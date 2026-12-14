@@ -82,7 +82,7 @@ const styles = StyleSheet.create({
   },
   pill: {
     width: 56,
-    height: 30,
+    height: 40,
     borderRadius: radii.navPill,
     alignItems: 'center',
     justifyContent: 'center',

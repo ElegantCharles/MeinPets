@@ -122,8 +122,21 @@ export function MapCanvas(props: MapCanvasProps) {
       ];
       map.on('click', (event) => {
         const found = map.queryRenderedFeatures(hitBox(event.point), { layers: [PLACES_PIN_LAYER] });
-        const id = Number(found[0]?.properties?.id);
-        if (Number.isFinite(id)) latest.current.onSelect(id);
+        let bestId: number | null = null;
+        let bestDistance = Infinity;
+        for (const feature of found) {
+          const id = Number(feature?.properties?.id);
+          if (!Number.isFinite(id)) continue;
+          if (bestId === null) bestId = id;
+          if (feature.geometry?.type !== 'Point') continue;
+          const [lng, lat] = feature.geometry.coordinates;
+          const distance = (lng - event.lngLat.lng) ** 2 + (lat - event.lngLat.lat) ** 2;
+          if (distance < bestDistance) {
+            bestDistance = distance;
+            bestId = id;
+          }
+        }
+        if (bestId !== null) latest.current.onSelect(bestId);
       });
       map.on('mousemove', (event) => {
         const found = map.queryRenderedFeatures(hitBox(event.point), { layers: [PLACES_PIN_LAYER] });

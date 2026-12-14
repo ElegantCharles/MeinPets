@@ -106,8 +106,8 @@ export function MapCanvas({
           data={places}
           hitbox={{ top: 22, right: 22, bottom: 22, left: 22 }}
           onPress={(event) => {
-            const id = Number(event.nativeEvent.features[0]?.properties?.id);
-            if (Number.isFinite(id)) onSelect(id);
+            const id = nearestId(event.nativeEvent.features, event.nativeEvent.lngLat);
+            if (id !== null) onSelect(id);
           }}
         >
           <Layer {...placesHaloLayer} />
@@ -116,6 +116,28 @@ export function MapCanvas({
       </Map>
     </View>
   );
+}
+
+function nearestId(features: GeoJSON.Feature[], lngLat: [number, number] | undefined): number | null {
+  let bestId: number | null = null;
+  let bestDistance = Infinity;
+  for (const feature of features) {
+    const id = Number(feature?.properties?.id);
+    if (!Number.isFinite(id)) continue;
+    if (bestId === null) {
+      bestId = id;
+      bestDistance = Infinity;
+    }
+    const geometry = feature.geometry;
+    if (!lngLat || geometry?.type !== 'Point') continue;
+    const [lng, lat] = geometry.coordinates;
+    const distance = (lng - lngLat[0]) ** 2 + (lat - lngLat[1]) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestId = id;
+    }
+  }
+  return bestId;
 }
 
 const styles = StyleSheet.create({

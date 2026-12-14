@@ -1,19 +1,36 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { DoseSavedScreenProps } from '../navigation/types';
+import type { DoseCalendarOutcome, DoseSavedScreenProps } from '../navigation/types';
 import { syncReminders, remindersSupported } from '../services/reminders';
-import { Chispa, GhostButton, IconBell, IconCalendar, PrimaryButton } from '../components';
+import { Chispa, GhostButton, IconBell, IconCalendar, PrimaryButton, TextButton } from '../components';
 import { colors, daysFromToday, formatDateLong, formatRelativeDays, radii, type as t } from '../theme';
 
+const CALENDAR_NOTES: Record<DoseCalendarOutcome, string | null> = {
+  created: 'Ya está en el calendario de tu teléfono',
+  exists: 'Ya estaba en el calendario de tu teléfono',
+  denied: 'No lo agregamos al calendario: falta el permiso',
+  failed: 'No pudimos agregarlo al calendario de tu teléfono',
+  skipped: null,
+};
+
 export default function DoseSavedScreen({ navigation, route }: DoseSavedScreenProps) {
-  const { petId, petName, especieId, treatmentName, boosterDate, first } = route.params;
+  const { petId, petName, especieId, treatmentName, boosterDate, first, calendar } = route.params;
   const insets = useSafeAreaInsets();
   const days = boosterDate ? daysFromToday(boosterDate) : null;
+  const [scheduled, setScheduled] = useState<number | null>(null);
+  const calendarNote = CALENDAR_NOTES[calendar];
+  const calendarOk = calendar === 'created' || calendar === 'exists';
 
   useEffect(() => {
-    syncReminders();
+    let alive = true;
+    syncReminders().then((count) => {
+      if (alive) setScheduled(count);
+    });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   return (
@@ -39,16 +56,23 @@ export default function DoseSavedScreen({ navigation, route }: DoseSavedScreenPr
 
           {boosterDate ? (
             <View style={styles.notes}>
-              {remindersSupported ? (
+              {remindersSupported && scheduled !== null ? (
                 <View style={styles.note}>
-                  <IconBell size={18} color={colors.teal} />
-                  <Text style={[t.small, { color: colors.ink }]}>Te avisaremos antes de la fecha</Text>
+                  <IconBell size={18} color={scheduled > 0 ? colors.teal : colors.inkSoft} />
+                  <Text style={[t.small, { color: scheduled > 0 ? colors.ink : colors.inkSoft }]}>
+                    {scheduled > 0 ? 'Te avisaremos antes de la fecha' : 'Los avisos están apagados'}
+                  </Text>
+                  {scheduled > 0 ? null : (
+                    <TextButton label="Activar" onPress={() => navigation.navigate('Reminders')} />
+                  )}
                 </View>
               ) : null}
-              <View style={styles.note}>
-                <IconCalendar size={18} color={colors.teal} />
-                <Text style={[t.small, { color: colors.ink }]}>Ya está en el calendario de MeinPets</Text>
-              </View>
+              {calendarNote ? (
+                <View style={styles.note}>
+                  <IconCalendar size={18} color={calendarOk ? colors.teal : colors.inkSoft} />
+                  <Text style={[t.small, { color: calendarOk ? colors.ink : colors.inkSoft }]}>{calendarNote}</Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
         </View>

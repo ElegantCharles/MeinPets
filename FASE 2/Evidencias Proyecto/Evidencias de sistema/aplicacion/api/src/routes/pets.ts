@@ -295,4 +295,73 @@ router.delete('/pets/:id/weights/:weightId', async (req, res) => {
   res.status(204).end();
 });
 
+const noteId = positiveInt('Identificador de nota inválido');
+const NOTE_COLUMNS = 'id, fecha, lugar, motivo, indicaciones';
+const NOTE_TEXT_REQUIRED = 'Escribe lo que te indicó el veterinario';
+const noteBody = z.object({
+  fecha: isoDate('Indica la fecha de la consulta (YYYY-MM-DD)').refine(
+    (value) => value <= todayIso(),
+    'La fecha de la consulta no puede ser futura'
+  ),
+  lugar: optionalText(120, 'El nombre del lugar no puede superar los 120 caracteres'),
+  motivo: optionalText(120, 'El motivo no puede superar los 120 caracteres'),
+  indicaciones: z
+    .string({ error: NOTE_TEXT_REQUIRED })
+    .trim()
+    .min(1, NOTE_TEXT_REQUIRED)
+    .max(2000, 'La nota no puede superar los 2000 caracteres'),
+});
+
+router.get('/pets/:id/notes', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  await requirePetAccess(id, req.userId);
+  const { rows } = await pool.query(
+    `SELECT ${NOTE_COLUMNS} FROM notas_consulta WHERE mascota_id = $1 ORDER BY fecha DESC, id DESC LIMIT 200`,
+    [id]
+  );
+  res.json({ notes: rows });
+});
+
+router.post('/pets/:id/notes', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  await requirePetAccess(id, req.userId);
+  const body = parse(noteBody, req.body);
+  const { rows } = await pool.query(
+    `INSERT INTO notas_consulta (mascota_id, usuario_id, fecha, lugar, motivo, indicaciones)
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING ${NOTE_COLUMNS}`,
+    [id, req.userId, body.fecha, body.lugar, body.motivo, body.indicaciones]
+  );
+  res.status(201).json({ note: rows[0] });
+});
+
+router.put('/pets/:id/notes/:noteId', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  const nid = parse(noteId, req.params.noteId);
+  await requirePetAccess(id, req.userId);
+  const body = parse(noteBody, req.body);
+  const { rows } = await pool.query(
+    `UPDATE notas_consulta
+     SET fecha = $3, lugar = $4, motivo = $5, indicaciones = $6, updated_at = NOW()
+     WHERE id = $1 AND mascota_id = $2
+     RETURNING ${NOTE_COLUMNS}`,
+    [nid, id, body.fecha, body.lugar, body.motivo, body.indicaciones]
+  );
+  if (!rows[0]) {
+    throw new HttpError(404, 'Esa nota no existe');
+  }
+  res.json({ note: rows[0] });
+});
+
+router.delete('/pets/:id/notes/:noteId', async (req, res) => {
+  const id = parse(petId, req.params.id);
+  const nid = parse(noteId, req.params.noteId);
+  await requirePetAccess(id, req.userId);
+  const { rowCount } = await pool.query('DELETE FROM notas_consulta WHERE id = $1 AND mascota_id = $2', [nid, id]);
+  if (!rowCount) {
+    throw new HttpError(404, 'Esa nota no existe');
+  }
+  res.status(204).end();
+});
+
 export default router;

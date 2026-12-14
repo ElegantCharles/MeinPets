@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { AppState, Linking, Platform, StyleSheet, Text, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import * as Location from 'expo-location';
 import * as Calendar from 'expo-calendar';
 import type { PermissionsScreenProps } from '../navigation/types';
-import { getReminderPermission } from '../services/reminders';
-import { PrimaryButton, ScreenBody, TopBar } from '../components';
+import { getReminderPermission, requestReminderPermission } from '../services/reminders';
+import { IconChevronRight, PrimaryButton, ScreenBody, TopBar } from '../components';
 import { colors, radii, type as t } from '../theme';
 
 type State = 'granted' | 'denied' | 'undetermined';
@@ -28,7 +28,15 @@ async function calendarState(): Promise<State> {
   return res.granted ? 'granted' : res.canAskAgain ? 'undetermined' : 'denied';
 }
 
-const ROWS: { key: 'location' | 'calendar' | 'notifications'; title: string; why: string }[] = [
+const ACTION: Record<State, string> = {
+  granted: 'Tocar para cambiarlo en los ajustes',
+  denied: 'Tocar para abrir los ajustes',
+  undetermined: 'Tocar para permitirlo',
+};
+
+type RowKey = 'location' | 'calendar' | 'notifications';
+
+const ROWS: { key: RowKey; title: string; why: string }[] = [
   { key: 'location', title: 'Ubicación', why: 'Para ordenar los lugares del mapa por distancia. Sin ella, igual puedes buscar por comuna.' },
   { key: 'calendar', title: 'Calendario', why: 'Para dejar cada refuerzo en el calendario de tu teléfono.' },
   { key: 'notifications', title: 'Notificaciones', why: 'Para avisarte unos días antes de cada refuerzo.' },
@@ -46,6 +54,25 @@ export default function PermissionsScreen({ navigation }: PermissionsScreenProps
     ]);
     setStates({ location, calendar, notifications });
   }, []);
+
+  const ask = useCallback(
+    async (key: RowKey, state: State | undefined) => {
+      if (isWeb) return;
+      if (state !== 'undetermined') {
+        await Linking.openSettings();
+        return;
+      }
+      try {
+        if (key === 'location') await Location.requestForegroundPermissionsAsync();
+        else if (key === 'calendar') await Calendar.requestCalendarPermissions();
+        else await requestReminderPermission();
+      } catch {
+        await Linking.openSettings();
+      }
+      refresh();
+    },
+    [refresh]
+  );
 
   useEffect(() => {
     refresh();
@@ -67,7 +94,18 @@ export default function PermissionsScreen({ navigation }: PermissionsScreenProps
             {ROWS.map((row, index) => {
               const state = states[row.key];
               return (
-                <View key={row.key} style={[styles.row, index > 0 && styles.divided]}>
+                <Pressable
+                  key={row.key}
+                  disabled={isWeb || !state}
+                  onPress={() => ask(row.key, state)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${row.title}: ${state ? LABEL[state] : 'comprobando'}. ${state ? ACTION[state] : ''}`}
+                  style={({ pressed }) => [
+                    styles.row,
+                    index > 0 && styles.divided,
+                    pressed && { backgroundColor: colors.mintSelected },
+                  ]}
+                >
                   <View style={styles.rowTop}>
                     <Text style={[t.rowTitle, { color: colors.ink, flex: 1 }]}>{row.title}</Text>
                     <View style={[styles.pill, state === 'granted' && styles.pillOn]}>
@@ -75,14 +113,17 @@ export default function PermissionsScreen({ navigation }: PermissionsScreenProps
                         {isWeb ? 'Solo en el teléfono' : state ? LABEL[state] : '…'}
                       </Text>
                     </View>
+                    {isWeb ? null : <IconChevronRight size={18} color={colors.inkSoft} />}
                   </View>
                   <Text style={[t.small, { color: colors.inkSoft }]}>{row.why}</Text>
-                </View>
+                </Pressable>
               );
             })}
           </View>
           <Text style={[t.small, { color: colors.inkSoft }]}>
-            Para cambiarlos: Ajustes del teléfono, Aplicaciones, MeinPets, Permisos.
+            {isWeb
+              ? 'Estos permisos solo existen en la app del teléfono.'
+              : 'Toca un permiso para activarlo aquí mismo. Si ya lo rechazaste antes, el teléfono solo deja cambiarlo desde sus ajustes.'}
           </Text>
         </ScreenBody>
       </View>
@@ -108,6 +149,8 @@ const styles = StyleSheet.create({
   },
   row: {
     paddingVertical: 14,
+    paddingHorizontal: 16,
+    marginHorizontal: -16,
     gap: 4,
   },
   rowTop: {

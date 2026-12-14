@@ -2,8 +2,59 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/pool';
 import { parse } from '../lib/validation';
+import { requireAuth } from '../middleware/auth';
 
 const router = Router();
+
+const MAX_SAVED = 200;
+const PLACE_INVALID = 'El lugar indicado no existe';
+const SAVED_FULL = `Puedes guardar hasta ${MAX_SAVED} lugares`;
+
+const placeId = z.coerce.number({ error: PLACE_INVALID }).int(PLACE_INVALID).positive(PLACE_INVALID);
+
+router.use('/map/saved', requireAuth);
+
+router.get('/map/saved', async (req, res) => {
+  const { rows } = await pool.query<{ establecimiento_id: number }>(
+    'SELECT establecimiento_id FROM lugares_guardados WHERE usuario_id = $1 ORDER BY created_at DESC',
+    [req.userId]
+  );
+  res.json({ ids: rows.map((row) => row.establecimiento_id) });
+});
+
+router.put('/map/saved/:id', async (req, res) => {
+  const id = parse(placeId, req.params.id);
+
+  const place = await pool.query('SELECT 1 FROM establecimientos WHERE id = $1', [id]);
+  if (place.rowCount === 0) {
+    return res.status(404).json({ error: PLACE_INVALID });
+  }
+
+  const count = await pool.query<{ total: string }>(
+    'SELECT COUNT(*) AS total FROM lugares_guardados WHERE usuario_id = $1',
+    [req.userId]
+  );
+  if (Number(count.rows[0].total) >= MAX_SAVED) {
+    return res.status(409).json({ error: SAVED_FULL });
+  }
+
+  await pool.query(
+    `INSERT INTO lugares_guardados (usuario_id, establecimiento_id)
+     VALUES ($1, $2)
+     ON CONFLICT (usuario_id, establecimiento_id) DO NOTHING`,
+    [req.userId, id]
+  );
+  return res.status(204).end();
+});
+
+router.delete('/map/saved/:id', async (req, res) => {
+  const id = parse(placeId, req.params.id);
+  await pool.query('DELETE FROM lugares_guardados WHERE usuario_id = $1 AND establecimiento_id = $2', [
+    req.userId,
+    id,
+  ]);
+  res.status(204).end();
+});
 
 const CATEGORIES = ['veterinaria', 'laboratorio', 'peluqueria', 'pet_shop'] as const;
 const MAX_LOCATIONS = 1000;

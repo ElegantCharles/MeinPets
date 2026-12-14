@@ -12,7 +12,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { addBoosterToCalendar, calendarSupported } from '../services/calendar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import type { TreatmentFormScreenProps } from '../navigation/types';
+import type { DoseCalendarOutcome, TreatmentFormScreenProps } from '../navigation/types';
 import {
   TreatmentCatalogItem,
   TreatmentCategory,
@@ -279,13 +279,16 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
         return;
       }
       await createPetTreatment(petId, payload);
+      let calendar: DoseCalendarOutcome = 'skipped';
       if (addToCalendar && payload.fecha_proximo_refuerzo && selectedTreatment) {
-        await addBoosterToCalendar({
+        calendar = await addBoosterToCalendar({
           petName,
           treatmentName: selectedTreatment.nombre,
           boosterDate: payload.fecha_proximo_refuerzo,
           intervalDays: selectedTreatment.intervalo_refuerzo_dias,
-        }).catch(() => undefined);
+        })
+          .then((result) => result.status)
+          .catch<DoseCalendarOutcome>(() => 'failed');
       }
       navigation.replace('DoseSaved', {
         petId,
@@ -294,6 +297,7 @@ export default function TreatmentFormScreen({ navigation, route }: TreatmentForm
         treatmentName: selectedTreatment?.nombre ?? 'La dosis',
         boosterDate: payload.fecha_proximo_refuerzo,
         first: isFirstDose,
+        calendar,
       });
     } catch (error) {
       savedRef.current = false;

@@ -208,12 +208,14 @@ export function GhostButton({
   onPress,
   tone = 'ink',
   disabled,
+  block,
   style,
 }: {
   label: string;
   onPress: () => void;
   tone?: 'ink' | 'danger';
   disabled?: boolean;
+  block?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   const color = tone === 'danger' ? colors.danger : colors.ink;
@@ -226,6 +228,7 @@ export function GhostButton({
       accessibilityState={{ disabled: Boolean(disabled) }}
       style={({ pressed }) => [
         styles.ghost,
+        block && styles.ghostBlock,
         { borderColor: color },
         pressed && { opacity: 0.7 },
         disabled && { opacity: 0.5 },
@@ -519,10 +522,14 @@ const styles = StyleSheet.create({
   ghost: {
     height: 44,
     paddingHorizontal: 18,
-    borderRadius: 22,
+    borderRadius: radii.pill,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  ghostBlock: {
+    height: 56,
+    borderRadius: radii.button,
   },
   textButton: {
     minHeight: 44,

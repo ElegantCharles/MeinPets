@@ -31,8 +31,13 @@ function Shell() {
 
   useEffect(
     () =>
-      onReminderOpened((petId) => {
-        if (navigationRef.isReady()) navigationRef.navigate('PetDetail', { petId });
+      onReminderOpened((opened) => {
+        if (!navigationRef.isReady()) return;
+        if (opened.kind === 'food') {
+          navigationRef.navigate('Tabs', { screen: 'Map', params: { categoria: 'pet_shop' } });
+          return;
+        }
+        if (opened.petId !== null) navigationRef.navigate('PetDetail', { petId: opened.petId });
       }),
     []
   );

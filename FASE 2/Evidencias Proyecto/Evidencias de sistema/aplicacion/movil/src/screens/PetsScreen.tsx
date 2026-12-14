@@ -18,6 +18,8 @@ import { usePhoto } from '../services/photos';
 import { loadInbox } from '../services/inbox';
 import { demoPet, isDemoMode, setDemoMode } from '../services/onboarding';
 import { getReminderPermission, remindersSupported, syncReminders } from '../services/reminders';
+import { syncCare } from '../services/care';
+import { syncFood } from '../services/food';
 import { closeFirstSteps, isFirstStepsClosed, wasVisited } from '../services/tour';
 import { fetchCalendar } from '../services/treatments';
 import {
@@ -88,6 +90,10 @@ export default function PetsScreen({ navigation }: PetsScreenProps) {
       if (demoOn && list.length > 0) await setDemoMode(false);
       setDemo(demoOn && list.length === 0);
       syncReminders();
+      for (const pet of list) {
+        syncCare(pet.id, pet.nombre);
+        syncFood(pet.id, pet.nombre);
+      }
       if (await isFirstStepsClosed()) {
         setSteps(null);
       } else {

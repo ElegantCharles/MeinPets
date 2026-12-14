@@ -23,6 +23,7 @@ import {
 } from '../services/pets';
 import { DEMO_PET_ID, demoPet, demoTreatments } from '../services/onboarding';
 import { shareCarnet } from '../services/carnetPdf';
+import { fetchNotes } from '../services/notes';
 import { getSession } from '../services/session';
 import { archivePet, formatKg } from '../services/pets';
 import { pickPhoto, removePhoto, usePhoto } from '../services/photos';
@@ -46,8 +47,11 @@ import {
   PetDetailSkeleton,
   GhostButton,
   IconButton,
+  IconBag,
   IconCalendar,
+  IconClock,
   IconChevronRight,
+  IconDoc,
   IconMore,
   IconPlus,
   IconSyringe,
@@ -215,7 +219,8 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
     setMenuOpen(false);
     setSharing(true);
     try {
-      await shareCarnet(pet, treatments);
+      const notes = isDemo ? [] : await fetchNotes(pet.id).catch(() => []);
+      await shareCarnet(pet, treatments, notes);
     } catch {
       toast.show('No pudimos preparar el carnet. Intenta de nuevo.');
     } finally {
@@ -622,6 +627,62 @@ export default function PetDetailScreen({ navigation, route }: PetDetailScreenPr
               </Text>
               <IconChevronRight color={colors.inkSoft} size={20} />
             </Pressable>
+
+            {!isDemo ? (
+              <Pressable
+                onPress={() => navigation.navigate('Care', { petId: pet.id, petName: pet.nombre })}
+                accessibilityRole="button"
+                accessibilityLabel={`Cuidados diarios de ${pet.nombre}`}
+                style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.85 }]}
+              >
+                <View style={styles.linkIcon}>
+                  <IconClock size={20} color={colors.ink} />
+                </View>
+                <Text style={[t.rowTitle, { color: colors.ink, flex: 1, fontFamily: fonts.textMedium }]}>
+                  Cuidados diarios
+                </Text>
+                <IconChevronRight color={colors.inkSoft} size={20} />
+              </Pressable>
+            ) : null}
+
+            {!isDemo ? (
+              <Pressable
+                onPress={() => navigation.navigate('Notes', { petId: pet.id, petName: pet.nombre })}
+                accessibilityRole="button"
+                accessibilityLabel={`Notas de las consultas de ${pet.nombre}`}
+                style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.85 }]}
+              >
+                <View style={styles.linkIcon}>
+                  <IconDoc size={20} color={colors.ink} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[t.rowTitle, { color: colors.ink, fontFamily: fonts.textMedium }]}>
+                    Notas de la consulta
+                  </Text>
+                  <Text style={[t.small, { color: colors.inkSoft }]}>
+                    Lo que te dijo el veterinario
+                  </Text>
+                </View>
+                <IconChevronRight color={colors.inkSoft} size={20} />
+              </Pressable>
+            ) : null}
+
+            {!isDemo ? (
+              <Pressable
+                onPress={() => navigation.navigate('Food', { petId: pet.id, petName: pet.nombre })}
+                accessibilityRole="button"
+                accessibilityLabel={`Compra de comida de ${pet.nombre}`}
+                style={({ pressed }) => [styles.linkRow, pressed && { opacity: 0.85 }]}
+              >
+                <View style={styles.linkIcon}>
+                  <IconBag size={20} color={colors.ink} />
+                </View>
+                <Text style={[t.rowTitle, { color: colors.ink, flex: 1, fontFamily: fonts.textMedium }]}>
+                  Compra de comida
+                </Text>
+                <IconChevronRight color={colors.inkSoft} size={20} />
+              </Pressable>
+            ) : null}
 
             {/* Familia */}
             {!isDemo ? (

@@ -72,13 +72,10 @@ export async function request<T>(
     if (err instanceof ApiError) {
       throw err;
     }
-    if (err instanceof Error && err.name === 'AbortError') {
+    if ((err as { name?: unknown } | null)?.name === 'AbortError') {
       throw new ApiError('El servidor tardó demasiado en responder. Intenta de nuevo.', 'timeout');
     }
-    if (err instanceof TypeError) {
-      throw new ApiError('No fue posible conectar con el servidor. Revisa tu conexión.', 'network');
-    }
-    throw err;
+    throw new ApiError('No fue posible conectar con el servidor. Revisa tu conexión.', 'network');
   } finally {
     clearTimeout(timer);
   }

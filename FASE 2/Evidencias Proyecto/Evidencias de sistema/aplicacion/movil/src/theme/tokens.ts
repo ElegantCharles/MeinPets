@@ -59,7 +59,7 @@ export const radii = {
   control: 16,
   item: 14,
   small: 12,
-  navPill: 15,
+  navPill: 20,
 } as const;
 
 export const space = { gutter: 20, tight: 8, gap: 12, section: 24 } as const;

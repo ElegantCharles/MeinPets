@@ -1,11 +1,12 @@
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { CompositeScreenProps, NavigatorScreenParams } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { PlaceCategoryKey } from '../theme';
 
 export type TabParamList = {
   Pets: undefined;
   Calendar: undefined;
-  Map: undefined;
+  Map: { categoria?: PlaceCategoryKey } | undefined;
   Account: undefined;
 };
 
@@ -29,6 +30,9 @@ export type RootStackParamList = {
   HowToStart: undefined;
   ForgotPassword: { email?: string } | undefined;
   Reminders: undefined;
+  Care: { petId: number; petName: string };
+  Food: { petId: number; petName: string };
+  Notes: { petId: number; petName: string };
   Help: undefined;
   Contact: { topic?: string } | undefined;
   About: undefined;
@@ -53,6 +57,7 @@ export type RootStackParamList = {
     treatmentName: string;
     boosterDate: string | null;
     first: boolean;
+    calendar: DoseCalendarOutcome;
   };
 };
 
@@ -73,7 +78,12 @@ export type LegalScreenProps = NativeStackScreenProps<RootStackParamList, 'Legal
 export type WelcomeScreenProps = NativeStackScreenProps<RootStackParamList, 'Welcome'>;
 export type HowToStartScreenProps = NativeStackScreenProps<RootStackParamList, 'HowToStart'>;
 export type ForgotPasswordScreenProps = NativeStackScreenProps<RootStackParamList, 'ForgotPassword'>;
+export type DoseCalendarOutcome = 'created' | 'exists' | 'denied' | 'failed' | 'skipped';
+
 export type RemindersScreenProps = NativeStackScreenProps<RootStackParamList, 'Reminders'>;
+export type CareScreenProps = NativeStackScreenProps<RootStackParamList, 'Care'>;
+export type FoodScreenProps = NativeStackScreenProps<RootStackParamList, 'Food'>;
+export type NotesScreenProps = NativeStackScreenProps<RootStackParamList, 'Notes'>;
 export type HelpScreenProps = NativeStackScreenProps<RootStackParamList, 'Help'>;
 export type ContactScreenProps = NativeStackScreenProps<RootStackParamList, 'Contact'>;
 export type AboutScreenProps = NativeStackScreenProps<RootStackParamList, 'About'>;

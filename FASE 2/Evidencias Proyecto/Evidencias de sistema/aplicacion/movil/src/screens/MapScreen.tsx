@@ -73,6 +73,7 @@ import {
   TextButton,
   TopBar,
   TourTip,
+  useToast,
 } from '../components';
 import { MapFilterSheet } from '../components/map/MapFilterSheet';
 import { MapSearch } from '../components/map/MapSearch';
@@ -94,6 +95,7 @@ const CARD_GAP = 12;
 const SIDE = 16;
 const SHEET_BODY = 172;
 const URGENT_COUNT = 4;
+const CAROUSEL_SYNC_DELAY = 200;
 
 function sharePlace(place: Place) {
   const lines = [
@@ -255,7 +257,7 @@ function PlaceCard({
   );
 }
 
-export default function MapScreen({ navigation }: MapScreenProps) {
+export default function MapScreen({ navigation, route: screenRoute }: MapScreenProps) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
@@ -286,6 +288,8 @@ export default function MapScreen({ navigation }: MapScreenProps) {
   } | null>(null);
   const [onlySaved, setOnlySaved] = useState(false);
   const [urgentOpen, setUrgentOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(false);
+  const toast = useToast();
   const { saved, toggle: toggleSaved } = useSavedPlaces();
 
   const [headerHeight, setHeaderHeight] = useState(0);
@@ -293,6 +297,8 @@ export default function MapScreen({ navigation }: MapScreenProps) {
 
   const cameraKey = useRef(0);
   const listRef = useRef<FlatList<{ place: Place; km: number | null; inRegion: boolean }>>(null);
+  const carouselSyncRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const carouselDragRef = useRef(false);
   const [camera, setCamera] = useState<MapCamera>({
     kind: 'bounds',
     bounds: MAP_CONFIG.REGION_BOUNDS,
@@ -327,6 +333,15 @@ export default function MapScreen({ navigation }: MapScreenProps) {
     loadPlaces();
     markVisited('mapa');
   }, [loadPlaces]);
+
+  const askedCategory = screenRoute.params?.categoria;
+
+  useEffect(() => {
+    if (!askedCategory) return;
+    setOnlySaved(false);
+    setFilters((current) => ({ ...current, category: askedCategory }));
+    navigation.setParams({ categoria: undefined });
+  }, [askedCategory, navigation]);
 
   useOnReconnect(loadPlaces);
 
@@ -411,9 +426,18 @@ export default function MapScreen({ navigation }: MapScreenProps) {
     if (selectedId === null) return;
     const index = carousel.findIndex((item) => item.place.id === selectedId);
     if (index >= 0) {
+      carouselDragRef.current = false;
+      if (carouselSyncRef.current) clearTimeout(carouselSyncRef.current);
       listRef.current?.scrollToOffset({ offset: index * interval, animated: true });
     }
   }, [selectedId, carousel, interval]);
+
+  useEffect(
+    () => () => {
+      if (carouselSyncRef.current) clearTimeout(carouselSyncRef.current);
+    },
+    []
+  );
 
   const goBack = () => {
     if (navigation.canGoBack()) {
@@ -432,10 +456,39 @@ export default function MapScreen({ navigation }: MapScreenProps) {
     [places, focusPoint]
   );
 
-  const handleCarouselEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-    const index = Math.round(event.nativeEvent.contentOffset.x / interval);
+  const syncCarousel = (offsetX: number) => {
+    const index = Math.round(offsetX / interval);
     const item = carousel[Math.max(0, Math.min(index, carousel.length - 1))];
     if (item && item.place.id !== selectedId) selectPlace(item.place.id);
+  };
+
+  const handleCarouselBeginDrag = () => {
+    carouselDragRef.current = true;
+  };
+
+  const handleCarouselEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!carouselDragRef.current) return;
+    carouselDragRef.current = false;
+    syncCarousel(event.nativeEvent.contentOffset.x);
+  };
+
+  const handleCarouselDragEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!carouselDragRef.current) return;
+    if (Math.abs(event.nativeEvent.velocity?.x ?? 0) > 0.05) return;
+    carouselDragRef.current = false;
+    syncCarousel(event.nativeEvent.contentOffset.x);
+  };
+
+  const handleCarouselScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (!carouselDragRef.current) return;
+    const offsetX = event.nativeEvent.contentOffset.x;
+    if (carouselSyncRef.current) clearTimeout(carouselSyncRef.current);
+    carouselSyncRef.current = setTimeout(() => {
+      if (carouselDragRef.current) {
+        carouselDragRef.current = false;
+        syncCarousel(offsetX);
+      }
+    }, CAROUSEL_SYNC_DELAY);
   };
 
   const handleLocate = async () => {
@@ -695,7 +748,9 @@ export default function MapScreen({ navigation }: MapScreenProps) {
                     {!filtering
                       ? 'Estamos cargando los de la Región de Valparaíso.'
                       : onlySaved && saved.length === 0
-                        ? 'Toca un lugar y luego «Guardar» para tenerlo siempre a mano.'
+                        ? guest
+                          ? 'Entra a tu cuenta y guarda los lugares que quieras tener a mano.'
+                          : 'Toca un lugar y luego «Guardar» para tenerlo siempre a mano.'
                         : filters.category === 'laboratorio'
                         ? 'Pregunta en tu veterinaria dónde hacen exámenes.'
                         : 'Prueba con otro tipo o quita los filtros.'}
@@ -799,7 +854,11 @@ export default function MapScreen({ navigation }: MapScreenProps) {
               decelerationRate="fast"
               contentContainerStyle={styles.carousel}
               ItemSeparatorComponent={() => <View style={{ width: CARD_GAP }} />}
+              onScrollBeginDrag={handleCarouselBeginDrag}
               onMomentumScrollEnd={handleCarouselEnd}
+              onScrollEndDrag={handleCarouselDragEnd}
+              onScroll={handleCarouselScroll}
+              scrollEventThrottle={32}
               renderItem={({ item }) => (
                 <PlaceCard
                   place={item.place}
@@ -926,7 +985,15 @@ export default function MapScreen({ navigation }: MapScreenProps) {
             ) : null}
             <GhostButton
               label={saved.includes(shownPlace.id) ? 'Guardado en tus lugares' : 'Guardar'}
-              onPress={() => toggleSaved(shownPlace.id)}
+              onPress={() => {
+                if (guest) {
+                  setSignInOpen(true);
+                  return;
+                }
+                toggleSaved(shownPlace.id).catch((error) =>
+                  toast.show(error instanceof Error ? error.message : 'No pudimos guardar el lugar.')
+                );
+              }}
               style={{ height: 52, borderRadius: radii.button }}
             />
             <View style={styles.noteActions}>
@@ -950,6 +1017,30 @@ export default function MapScreen({ navigation }: MapScreenProps) {
             </View>
           </View>
         ) : null}
+      </BottomSheet>
+
+      <BottomSheet visible={signInOpen} onClose={() => setSignInOpen(false)} title="Guarda tus lugares">
+        <View style={{ gap: 12 }}>
+          <Text style={[t.body, { color: colors.inkSoft }]}>
+            Tus lugares guardados quedan en tu cuenta, junto a tus mascotas. Crea una en un minuto o
+            entra si ya tienes.
+          </Text>
+          <PrimaryButton
+            label="Crear cuenta"
+            onPress={() => {
+              setSignInOpen(false);
+              navigation.navigate('Register');
+            }}
+          />
+          <GhostButton
+            label="Ya tengo cuenta"
+            onPress={() => {
+              setSignInOpen(false);
+              navigation.navigate('Login');
+            }}
+          />
+          <TextButton label="Ahora no" onPress={() => setSignInOpen(false)} style={{ alignSelf: 'center' }} />
+        </View>
       </BottomSheet>
 
       <BottomSheet visible={urgentOpen} onClose={() => setUrgentOpen(false)} title="Urgencia">

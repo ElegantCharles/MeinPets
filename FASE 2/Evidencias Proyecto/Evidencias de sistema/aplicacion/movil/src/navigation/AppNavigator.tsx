@@ -19,6 +19,9 @@ import WelcomeScreen from '../screens/WelcomeScreen';
 import HowToStartScreen from '../screens/HowToStartScreen';
 import ForgotPasswordScreen from '../screens/ForgotPasswordScreen';
 import RemindersScreen from '../screens/RemindersScreen';
+import CareScreen from '../screens/CareScreen';
+import FoodScreen from '../screens/FoodScreen';
+import NotesScreen from '../screens/NotesScreen';
 import HelpScreen from '../screens/HelpScreen';
 import ContactScreen from '../screens/ContactScreen';
 import AboutScreen from '../screens/AboutScreen';
@@ -84,6 +87,9 @@ export default function AppNavigator() {
       <Stack.Screen name="HowToStart" component={HowToStartScreen} />
       <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
       <Stack.Screen name="Reminders" component={RemindersScreen} />
+      <Stack.Screen name="Care" component={CareScreen} />
+      <Stack.Screen name="Food" component={FoodScreen} />
+      <Stack.Screen name="Notes" component={NotesScreen} />
       <Stack.Screen name="Help" component={HelpScreen} />
       <Stack.Screen name="Contact" component={ContactScreen} />
       <Stack.Screen name="About" component={AboutScreen} />

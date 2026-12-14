@@ -3,18 +3,31 @@ export interface TipStep {
   body: string;
 }
 
+export interface TipSource {
+  label: string;
+  url: string;
+}
+
 export interface Tip {
   id: string;
   title: string;
   steps: TipStep[];
+  source?: TipSource;
 }
 
-export const TIPS_DISCLAIMER = 'Esto es una guía general. No reemplaza a tu veterinario.';
+export const TIPS_DISCLAIMER =
+  'MeinPets no es un servicio veterinario. Esto es información general escrita en simple; quien conoce a tu mascota es tu veterinario y es con él con quien se decide.';
+
+export const TIPS_SOURCES_NOTE = 'Las guías que enlazamos son de organizaciones veterinarias, no nuestras.';
 
 export const TIPS: Tip[] = [
   {
     id: 'primeras-vacunas',
     title: 'Primeras vacunas',
+    source: {
+      label: 'Pautas de vacunación de la WSAVA (en español)',
+      url: 'https://wsava.org/wp-content/uploads/2024/05/ESP.-J-of-Small-Animal-Practice-2024-Squires-2024-guidelines-for-the-vaccination-of-dogs-and-cats-compiled-by-the.pdf',
+    },
     steps: [
       {
         title: 'Parte con un control',
@@ -37,6 +50,10 @@ export const TIPS: Tip[] = [
   {
     id: 'desparasitar',
     title: 'Desparasitar',
+    source: {
+      label: 'Guía de desparasitación de ESCCAP (en español)',
+      url: 'https://www.esccap.org/uploads/docs/bfljvkls_1272_ESCCAP_GL1__Spanish_v3_1p.pdf',
+    },
     steps: [
       {
         title: 'Por dentro y por fuera',
@@ -55,6 +72,10 @@ export const TIPS: Tip[] = [
   {
     id: 'calor',
     title: 'Calor del verano',
+    source: {
+      label: 'Guía oficial de animales y olas de calor (en español)',
+      url: 'https://dsca.gob.es/sites/default/files/publicaciones/Guia-ola-calor-animales.pdf',
+    },
     steps: [
       {
         title: 'Agua siempre',

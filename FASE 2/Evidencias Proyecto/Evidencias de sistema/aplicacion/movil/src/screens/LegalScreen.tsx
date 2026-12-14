@@ -4,7 +4,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { LegalScreenProps } from '../navigation/types';
 import { LEGAL } from '../config/legal';
-import { PrimaryButton, TopBar } from '../components';
+import { GhostButton, PrimaryButton, TopBar } from '../components';
 import { colors, radii, type as t } from '../theme';
 
 export default function LegalScreen({ navigation, route }: LegalScreenProps) {
@@ -23,6 +23,19 @@ export default function LegalScreen({ navigation, route }: LegalScreenProps) {
         <TopBar title={doc.title} onBack={close} />
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
           <Text style={[t.small, { color: colors.inkSoft }]}>{doc.version}</Text>
+          <View style={styles.notice}>
+            <Text accessibilityRole="header" style={[t.rowTitle, { color: colors.ink }]}>
+              No somos veterinarios
+            </Text>
+            <Text style={[t.body, { color: colors.inkSoft }]}>
+              MeinPets guarda lo que tú anotas y te recuerda las fechas. No diagnostica, no receta y no
+              reemplaza a un profesional. Ante cualquier duda o síntoma, consulta en un centro veterinario.
+            </Text>
+            <GhostButton
+              label="Ver centros veterinarios cerca"
+              onPress={() => navigation.navigate('Tabs', { screen: 'Map' })}
+            />
+          </View>
           <View style={styles.card}>
             {doc.sections.map((section, index) => (
               <View key={section.title} style={[styles.section, index > 0 && styles.divided]}>
@@ -58,6 +71,13 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 24,
     gap: 12,
+  },
+  notice: {
+    backgroundColor: colors.mint,
+    borderRadius: radii.card,
+    padding: 20,
+    gap: 10,
+    alignItems: 'flex-start',
   },
   card: {
     backgroundColor: colors.surface,

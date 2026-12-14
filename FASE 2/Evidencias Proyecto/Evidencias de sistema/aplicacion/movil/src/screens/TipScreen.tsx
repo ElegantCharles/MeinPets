@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import type { TipScreenProps } from '../navigation/types';
 import { TIPS, TIPS_DISCLAIMER } from '../config/tips';
-import { Chispa, GhostButton, PrimaryButton, ScreenBody, TopBar } from '../components';
+import { Chispa, GhostButton, IconBook, LinkRow, PrimaryButton, ScreenBody, TopBar } from '../components';
 import { colors, radii, type as t } from '../theme';
 
 export default function TipScreen({ navigation, route }: TipScreenProps) {
   const tip = TIPS.find((item) => item.id === route.params.tipId) ?? TIPS[0];
   const [index, setIndex] = useState(0);
   const step = tip.steps[index];
+  const source = tip.source;
   const last = index === tip.steps.length - 1;
 
   return (
@@ -21,7 +22,7 @@ export default function TipScreen({ navigation, route }: TipScreenProps) {
           footer={
             <View style={styles.buttons}>
               {index > 0 ? (
-                <GhostButton label="Atrás" onPress={() => setIndex(index - 1)} style={{ flex: 1 }} />
+                <GhostButton block label="Atrás" onPress={() => setIndex(index - 1)} style={{ flex: 1 }} />
               ) : null}
               <PrimaryButton
                 label={last ? 'Listo' : 'Siguiente'}
@@ -41,6 +42,16 @@ export default function TipScreen({ navigation, route }: TipScreenProps) {
             </Text>
             <Text style={[t.body, { color: colors.inkSoft, textAlign: 'center' }]}>{step.body}</Text>
           </View>
+          {source ? (
+            <View style={styles.source}>
+              <Text style={[t.small, { color: colors.inkSoft }]}>Te recomendamos leer esta guía:</Text>
+              <LinkRow
+                icon={<IconBook size={20} color={colors.teal} />}
+                label={source.label}
+                onPress={() => Linking.openURL(source.url)}
+              />
+            </View>
+          ) : null}
           <Text style={[t.small, { color: colors.inkSoft }]}>{TIPS_DISCLAIMER}</Text>
         </ScreenBody>
       </View>
@@ -58,6 +69,13 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     alignSelf: 'center',
+  },
+  source: {
+    backgroundColor: colors.surface,
+    borderRadius: radii.row,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    gap: 4,
   },
   card: {
     backgroundColor: colors.surface,

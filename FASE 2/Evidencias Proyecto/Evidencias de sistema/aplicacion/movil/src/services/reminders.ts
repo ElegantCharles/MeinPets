@@ -94,10 +94,20 @@ function reminderText(item: CalendarEventItem, settings: ReminderSettings): { ti
   };
 }
 
+async function cancelBoosterReminders(): Promise<void> {
+  const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+  for (const item of scheduled) {
+    const data = item.content.data as { kind?: string } | undefined;
+    if (data?.kind !== 'care' && data?.kind !== 'food') {
+      await Notifications.cancelScheduledNotificationAsync(item.identifier);
+    }
+  }
+}
+
 export async function syncReminders(): Promise<number> {
   if (!remindersSupported) return 0;
   try {
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    await cancelBoosterReminders();
     const settings = await getReminderSettings();
     const permission = await Notifications.getPermissionsAsync();
     if (!settings.enabled || !permission.granted || !(await getSession())) return 0;
@@ -111,7 +121,7 @@ export async function syncReminders(): Promise<number> {
 
     for (const { item, at } of items) {
       await Notifications.scheduleNotificationAsync({
-        content: { ...reminderText(item, settings), data: { petId: item.mascota_id } },
+        content: { ...reminderText(item, settings), data: { kind: 'booster', petId: item.mascota_id } },
         trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL_ID },
       });
     }
@@ -121,11 +131,20 @@ export async function syncReminders(): Promise<number> {
   }
 }
 
-export function onReminderOpened(handler: (petId: number) => void): () => void {
+export interface OpenedReminder {
+  kind: string;
+  petId: number | null;
+}
+
+export function onReminderOpened(handler: (opened: OpenedReminder) => void): () => void {
   if (!remindersSupported) return () => undefined;
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+    const data = response.notification.request.content.data as { kind?: string } | undefined;
     const petId = Number(response.notification.request.content.data?.petId);
-    if (Number.isInteger(petId) && petId > 0) handler(petId);
+    handler({
+      kind: typeof data?.kind === 'string' ? data.kind : 'booster',
+      petId: Number.isInteger(petId) && petId > 0 ? petId : null,
+    });
   });
   return () => subscription.remove();
 }
